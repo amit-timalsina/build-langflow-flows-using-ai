@@ -7,6 +7,7 @@ from typing import Any
 from chatkit.server import StreamingResult
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel
 from starlette.responses import JSONResponse
 
 from .chat import (
@@ -14,6 +15,7 @@ from .chat import (
     create_chatkit_server,
 )
 from .facts import fact_store
+from .langflow.agents import create_flow_with_orchestrator
 
 app = FastAPI(title="ChatKit API")
 
@@ -70,3 +72,65 @@ async def discard_fact(fact_id: str) -> dict[str, Any]:
 @app.get("/health")
 async def health_check() -> dict[str, str]:
     return {"status": "healthy"}
+
+
+# Langflow Flow Generation Endpoint
+class FlowRequest(BaseModel):
+    """Request model for flow creation."""
+
+    description: str
+
+
+class FlowResponse(BaseModel):
+    """Response model for flow creation."""
+
+    success: bool
+    flow_name: str | None = None
+    flow_id: str | None = None
+    node_count: int = 0
+    edge_count: int = 0
+    saved_path: str | None = None
+    error_message: str | None = None
+
+
+@app.post("/langflow/create-flow", response_model=FlowResponse)
+async def create_langflow_flow(request: FlowRequest) -> FlowResponse:
+    """
+    Create a Langflow flow from a natural language description.
+
+    This endpoint uses a multi-agent system to:
+    1. Plan the flow architecture (Planner Agent)
+    2. Build the Langflow JSON (Builder Agent)
+    3. Post to Langflow API (Orchestrator)
+
+    Args:
+        request: Flow creation request with natural language description
+
+    Returns:
+        Flow creation result with flow ID and metadata
+
+    Example:
+        ```
+        POST /langflow/create-flow
+        {
+            "description": "Create a chatbot with GPT-4 and memory"
+        }
+        ```
+    """
+    try:
+        result = await create_flow_with_orchestrator(request.description)
+
+        return FlowResponse(
+            success=result.success,
+            flow_name=result.flow_name,
+            flow_id=result.flow_id,
+            node_count=result.node_count,
+            edge_count=result.edge_count,
+            saved_path=result.saved_path,
+            error_message=result.error_message,
+        )
+    except Exception as e:
+        return FlowResponse(
+            success=False,
+            error_message=str(e),
+        )

@@ -442,6 +442,117 @@ class AgentNode:
         }
 
 
+class ChatInputNode:
+    """Template for creating ChatInput nodes."""
+
+    @staticmethod
+    def create(
+        input_value: str = "",
+        position: tuple[float, float] = (0, 0),
+        node_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a ChatInput node for Playground user input."""
+        if node_id is None:
+            node_id = generate_node_id("ChatInput")
+
+        return {
+            "data": {
+                "description": "Get chat inputs from the Playground.",
+                "display_name": "Chat Input",
+                "id": node_id,
+                "node": {
+                    "base_classes": ["Message"],
+                    "beta": False,
+                    "conditional_paths": [],
+                    "custom_fields": {},
+                    "description": "Get chat inputs from the Playground.",
+                    "display_name": "Chat Input",
+                    "documentation": "https://docs.langflow.org/components-io#chat-input",
+                    "edited": False,
+                    "field_order": [
+                        "input_value",
+                        "should_store_message",
+                        "sender",
+                        "sender_name",
+                        "session_id",
+                        "files",
+                    ],
+                    "frozen": False,
+                    "icon": "MessagesSquare",
+                    "legacy": False,
+                    "lf_version": "1.4.2",
+                    "metadata": {},
+                    "output_types": [],
+                    "outputs": [
+                        {
+                            "allows_loop": False,
+                            "cache": True,
+                            "display_name": "Chat Message",
+                            "group_outputs": False,
+                            "method": "message_response",
+                            "name": "message",
+                            "selected": "Message",
+                            "tool_mode": True,
+                            "types": ["Message"],
+                            "value": "__UNDEFINED__",
+                        }
+                    ],
+                    "pinned": False,
+                    "template": {
+                        "_type": "Component",
+                        "input_value": {
+                            "advanced": False,
+                            "display_name": "Input Text",
+                            "dynamic": False,
+                            "info": "Message to be passed as input.",
+                            "input_types": [],
+                            "list": False,
+                            "load_from_db": False,
+                            "multiline": True,
+                            "name": "input_value",
+                            "placeholder": "",
+                            "required": False,
+                            "show": True,
+                            "title_case": False,
+                            "trace_as_input": True,
+                            "trace_as_metadata": True,
+                            "type": "str",
+                            "value": input_value,
+                        },
+                        "should_store_message": {
+                            "_input_type": "BoolInput",
+                            "advanced": True,
+                            "display_name": "Store Messages",
+                            "dynamic": False,
+                            "info": "Store the message in the history.",
+                            "list": False,
+                            "name": "should_store_message",
+                            "placeholder": "",
+                            "required": False,
+                            "show": True,
+                            "title_case": False,
+                            "trace_as_metadata": True,
+                            "type": "bool",
+                            "value": True,
+                        },
+                    },
+                    "tool_mode": False,
+                },
+                "selected_output": "message",
+                "type": "ChatInput",
+            },
+            "dragging": False,
+            "height": 234,
+            "id": node_id,
+            "measured": {"height": 234, "width": 320},
+            "position": {"x": position[0], "y": position[1]},
+            "positionAbsolute": {"x": position[0], "y": position[1]},
+            "selected": False,
+            "type": "genericNode",
+            "width": 320,
+        }
+
+
 class ChatOutputNode:
     """Template for creating ChatOutput nodes."""
 
