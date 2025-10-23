@@ -19,7 +19,7 @@ import httpx
 from pydantic import BaseModel
 
 from app.langflow import build_flow_from_spec
-from app.langflow.agents.planner import plan_flow_with_agent
+from app.langflow.agents.planner import get_component_registry, plan_flow_with_agent
 
 
 class FlowCreationResult(BaseModel):
@@ -145,6 +145,11 @@ async def create_flow_with_orchestrator(
     print(f"\n🤖 Starting flow creation for: {flow_description}")
 
     try:
+        # Step 0: Initialize component registry
+        print("\n🔄 Step 0: Initializing component registry...")
+        registry = await get_component_registry()
+        print(f"✅ Registry initialized with {len(registry.components)} components")
+
         # Step 1: Plan with Planner Agent (LLM)
         print("\n📋 Step 1: Planning flow with Planner Agent...")
         flow_spec = await plan_flow_with_agent(flow_description)
@@ -154,7 +159,7 @@ async def create_flow_with_orchestrator(
 
         # Step 2: Build with deterministic builder (no LLM)
         print("\n🏗️  Step 2: Building Langflow JSON...")
-        flow_json = build_flow_from_spec(flow_spec)
+        flow_json = build_flow_from_spec(flow_spec, registry)
 
         print("✅ Flow built successfully!")
         print(f"   Total nodes: {len(flow_json['data']['nodes'])}")

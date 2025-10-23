@@ -46,6 +46,25 @@ class AgentNodeSpec(BaseModel):
     )
 
 
+class OpenAIModelNodeSpec(BaseModel):
+    """Specification for an OpenAI Model node (simpler than Agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    node_type: Literal["openai_model"] = "openai_model"
+    system_message: Optional[str] = Field(
+        default="",
+        description="System message/instructions for the model",
+    )
+    model_name: Optional[str] = Field(
+        default="gpt-4o-mini",
+        description="OpenAI model to use (gpt-4o-mini, gpt-4o, gpt-4-turbo, etc.)",
+    )
+    temperature: Optional[float] = Field(
+        default=0.1, ge=0.0, le=2.0, description="Temperature for model responses"
+    )
+
+
 class ToolNodeSpec(BaseModel):
     """Specification for a Tool node (Calculator, etc.)."""
 
@@ -71,6 +90,17 @@ class NoteNodeSpec(BaseModel):
     height: Optional[int] = Field(default=600, description="Height of the note in pixels")
 
 
+class ChatInputNodeSpec(BaseModel):
+    """Specification for a ChatInput node."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    node_type: Literal["chat_input"] = "chat_input"
+    input_value: Optional[str] = Field(
+        default="", description="Default input text (usually empty for user input)"
+    )
+
+
 class ChatOutputNodeSpec(BaseModel):
     """Specification for a ChatOutput node."""
 
@@ -90,8 +120,17 @@ class EdgeSpec(BaseModel):
     target_node_index: int = Field(
         description="Index of the target node in the nodes list (0-based)"
     )
-    connection_type: Literal["prompt_to_agent", "tool_to_agent", "agent_to_output"] = Field(
-        description="Type of connection: prompt_to_agent (prompt feeds agent input), tool_to_agent (tool available to agent), agent_to_output (agent response to chat output)"
+    connection_type: Literal[
+        "input_to_prompt",
+        "input_to_agent",
+        "input_to_model",
+        "prompt_to_agent",
+        "tool_to_agent",
+        "agent_to_output",
+        "model_to_output",
+        "input_to_output",
+    ] = Field(
+        description="Type of connection: input_to_model (chat input to OpenAI model), input_to_agent (chat input to agent), model_to_output (model response to output), etc."
     )
 
 
@@ -107,9 +146,15 @@ class FlowSpec(BaseModel):
         description="Tags for categorizing the flow (e.g., 'agents', 'assistants', 'calculator')",
     )
     nodes: list[
-        PromptNodeSpec | AgentNodeSpec | ToolNodeSpec | NoteNodeSpec | ChatOutputNodeSpec
+        ChatInputNodeSpec
+        | NoteNodeSpec
+        | PromptNodeSpec
+        | OpenAIModelNodeSpec
+        | AgentNodeSpec
+        | ToolNodeSpec
+        | ChatOutputNodeSpec
     ] = Field(
-        description="Ordered list of nodes to create. Typical flow: [Note, Tool(s), Prompt, Agent, ChatOutput]"
+        description="Ordered list of nodes to create. Simple chat: [ChatInput, OpenAIModel, ChatOutput]. With tools: add Tool nodes. For complex flows: use Agent nodes."
     )
     edges: list[EdgeSpec] = Field(
         description="List of connections between nodes, referencing nodes by their index in the nodes list"

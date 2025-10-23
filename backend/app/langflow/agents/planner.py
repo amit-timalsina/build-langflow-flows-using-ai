@@ -12,6 +12,117 @@ from agents import Agent, AgentOutputSchema, ModelSettings
 
 from app.langflow.schemas import FlowSpec
 
+# Global registry instance (initialized on first use)
+_component_registry = None
+
+
+async def get_component_registry():
+    """Get or initialize the component registry."""
+    global _component_registry
+    if _component_registry is None:
+        from app.langflow.node_library import ComponentRegistry
+
+        _component_registry = ComponentRegistry()
+        await _component_registry.initialize(
+            langflow_url="http://localhost:7860", use_cache=True, force_refresh=False
+        )
+    return _component_registry
+
+
+def get_planner_instructions_with_components(component_catalog: str) -> str:
+    """Generate planner instructions with full component catalog."""
+    return f"""
+You are an expert Langflow architect. Design complete flows based on user requirements.
+
+Output a structured FlowSpec with nodes and edges that will be converted to Langflow JSON.
+
+{component_catalog}
+
+## Connection Guidelines
+
+When designing flows, follow these connection patterns:
+
+1. **Data Flow Connections**
+   - Text/Prompt nodes → Agent/Model nodes (provides input)
+   - Agent/Model nodes → Output nodes (displays results)
+   - Data loaders → Text splitters → Embeddings → Vector stores (RAG pipeline)
+
+2. **Tool Connections**
+   - Tool nodes → Agent nodes (makes tools available to agents)
+   - Search APIs → Agents (enables search capabilities)
+
+3. **RAG Pattern Connections**
+   - Document loaders → Text splitters (chunk documents)
+   - Text chunks → Embeddings (vectorize text)
+   - Embeddings + Data → Vector stores (store vectors)
+   - Vector stores → Retrievers → Agents (retrieval augmented generation)
+
+4. **Multi-Agent Connections**
+   - Multiple agent nodes with different roles
+   - Use logic nodes for conditional routing
+   - Output from one agent → Input to another agent
+
+## Design Principles
+
+1. **Start with input nodes** (ChatInput, TextInput, File, URL, etc.)
+2. **Add processing nodes** based on workflow type:
+   - For RAG: Text splitters, embeddings, vector stores
+   - For agents: Prompt templates, tools, memory
+   - For data processing: Parsers, transformers, filters
+3. **Include model/agent nodes** for AI processing
+4. **End with output nodes** (ChatOutput, TextOutput)
+5. **Use logic nodes** for conditional flows and routing
+6. **Add memory nodes** for stateful conversations
+
+## Common Flow Patterns
+
+### Simple Chat Bot
+```
+ChatInput → OpenAIModel → ChatOutput
+```
+**or**
+```
+ChatInput → Prompt → OpenAI/Anthropic → ChatOutput
+```
+
+### RAG System
+```
+File/URL → Text Splitter → Embeddings → Vector Store (Pinecone/Chroma)
+ChatInput → Prompt → Agent (with Vector Store retrieval) → ChatOutput
+```
+
+### Multi-Agent System
+```
+ChatInput → Agent 1 (Research) → Agent 2 (Analysis) → Agent 3 (Summary) → ChatOutput
+```
+
+### Tool-Using Agent
+```
+ChatInput → Prompt → Agent
+Calculator/Search/APIs → Agent (as tools)
+Agent → ChatOutput
+```
+
+## Output Requirements
+
+Generate a complete FlowSpec with:
+- name: Clear, descriptive flow name
+- description: Brief explanation of what the flow does
+- tags: Relevant categorization tags
+- nodes: Complete list of all nodes with correct node_type names from catalog
+- edges: All necessary connections between nodes
+
+**IMPORTANT:** Use exact component names from the catalog above. For example:
+- Use "OpenAI" not "openai_model"
+- Use "Pinecone" not "pinecone_vector_store"
+- Use "CharacterTextSplitter" not "text_splitter"
+
+Ensure all node indices in edges are valid (0-based, within nodes list length).
+Ensure proper data flow from inputs through processing to outputs.
+"""
+
+
+# Legacy hardcoded instructions (kept for backward compatibility)
 PLANNER_INSTRUCTIONS = """
 You are an expert Langflow architect. Design complete flows based on user requirements.
 
@@ -19,17 +130,24 @@ Output a structured FlowSpec with nodes and edges that will be converted to Lang
 
 ## Available Node Types
 
-1. **Note** (node_type="note")
+1. **ChatInput** (node_type="chat_input") **[REQUIRED FOR PLAYGROUND]**
+   - Captures user input from the Langflow Playground
+   - MUST be the first node in most flows
+   - Connects to Prompt or Agent nodes
+   - Example: Every interactive chatbot needs this to receive user messages
+
+2. **Note** (node_type="note")
    - Documentation and instructions for the flow
-   - Always include at the start to explain the flow's purpose
+   - Should be included to explain the flow's purpose
    - Example: "This flow calculates SaaS pricing based on costs and desired profit margin"
 
-2. **Calculator** (node_type="calculator", tool_name="Calculator")
+3. **Calculator** (node_type="calculator", tool_name="Calculator")
    - Arithmetic operations tool
    - Can be connected to agents as a tool
    - Used for mathematical calculations
 
-3. **Prompt** (node_type="prompt")
+4. **Prompt** (node_type="prompt")
+4. **Prompt** (node_type="prompt")
    - User input with dynamic variables using {variable} syntax
    - Specify template_text with placeholders
    - List custom_fields with variable names
@@ -37,62 +155,122 @@ Output a structured FlowSpec with nodes and edges that will be converted to Lang
    - Example: template_text="Calculate pricing for {product} at {cost} cost"
              custom_fields=["product", "cost"]
 
-4. **Agent** (node_type="agent")
+5. **Agent** (node_type="agent")
    - AI agent that processes input and uses tools
    - Requires system_prompt with detailed instructions
    - Can specify model_name (gpt-4o-mini, gpt-4.1, etc.)
    - Can adjust temperature (0.0-2.0, default 0.1)
    - Example: system_prompt="You are a pricing expert. Calculate SaaS pricing..."
 
-5. **ChatOutput** (node_type="chat_output")
+5.5 **OpenAIModel** (node_type="openai_model") **[RECOMMENDED FOR SIMPLE CHAT]**
+   - Simpler than Agent - just an OpenAI language model
+   - Use system_message for instructions (not system_prompt)
+   - Specify model_name (gpt-4o-mini, gpt-4o, gpt-4-turbo, etc.)
+   - Can adjust temperature (0.0-2.0, default 0.1)
+   - Ideal for simple chatbots that don't need tools
+   - Example: system_message="You are a friendly assistant"
+
+6. **ChatOutput** (node_type="chat_output")
    - Display final results to the user
    - Every flow must have exactly ONE ChatOutput node
    - Should be the final node in the flow
 
 ## Connection Types (edges)
 
-1. **prompt_to_agent** - Connect Prompt node to Agent node
+1. **input_to_model** - Connect ChatInput to OpenAIModel node
+   - User input goes to the model
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of OpenAIModel node
+
+2. **input_to_agent** - Connect ChatInput to Agent node directly
+   - User input goes straight to the agent
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of Agent node
+
+3. **input_to_prompt** - Connect ChatInput to Prompt node
+   - User input populates prompt template variables
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of Prompt node
+
+4. **prompt_to_agent** - Connect Prompt node to Agent node
    - The prompt provides input to the agent
    - source_node_index: index of Prompt node
    - target_node_index: index of Agent node
 
-2. **tool_to_agent** - Connect Tool node to Agent node
+4. **prompt_to_agent** - Connect Prompt node to Agent node
+   - The prompt provides input to the agent
+   - source_node_index: index of Prompt node
+   - target_node_index: index of Agent node
+
+5. **tool_to_agent** - Connect Tool node to Agent node
    - Makes the tool available to the agent
    - source_node_index: index of Tool (Calculator) node
    - target_node_index: index of Agent node
 
-3. **agent_to_output** - Connect Agent node to ChatOutput node
+6. **model_to_output** - Connect OpenAIModel node to ChatOutput node
+   - Routes model's response to display
+   - source_node_index: index of OpenAIModel node
+   - target_node_index: index of ChatOutput node
+
+7. **agent_to_output** - Connect Agent node to ChatOutput node
    - Routes agent's response to display
    - source_node_index: index of Agent node
    - target_node_index: index of ChatOutput node
 
+8. **input_to_output** - Connect ChatInput directly to ChatOutput
+   - Simple passthrough (rare, mostly for testing)
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of ChatOutput node
+
 ## Design Principles
 
-1. **Always start with a Note node** explaining the flow's purpose
-2. **Connect tools to agents** that need them (tool_to_agent)
-3. **Prompts feed into agents** as input (prompt_to_agent)
-4. **Agent responses go to ChatOutput** for display (agent_to_output)
-5. **Use clear, descriptive variable names** in prompts
-6. **Write detailed system prompts** for agents with step-by-step instructions
+1. **Always start with ChatInput** for Playground compatibility
+2. **Include a Note node** explaining the flow's purpose
+3. **Connect ChatInput directly to Agent** for user input (use input_to_agent)
+4. **Use Agent's system_prompt field** for instructions (don't create separate Prompt node for simple flows)
+5. **Connect tools to agents** that need them (tool_to_agent)
+6. **Agent responses go to ChatOutput** for display (agent_to_output)
+7. **Keep flows simple** - avoid unnecessary intermediate nodes
 
-## Typical Flow Structure
+## Typical Flow Structures
 
+### Simple Chatbot with OpenAIModel (MOST RECOMMENDED)
 ```
 Note (index 0) - Documentation
-  ↓
-Calculator (index 1) - Tool
-  ↓
-Prompt (index 2) - User input with variables
-  ↓
-Agent (index 3) - Process with tool
-  ↓
+ChatInput (index 1) - User input from Playground  
+OpenAIModel (index 2) - Process input (use system_message for instructions)
+ChatOutput (index 3) - Display result
+```
+
+Edges:
+- input_to_model: ChatInput → OpenAIModel (user message)
+- model_to_output: OpenAIModel → ChatOutput (response)
+
+### Simple Chatbot with Agent (for tool use)
+```
+Note (index 0) - Documentation
+ChatInput (index 1) - User input from Playground  
+Agent (index 2) - Process input (use system_prompt field for instructions)
+ChatOutput (index 3) - Display result
+```
+
+Edges:
+- input_to_agent: ChatInput → Agent (user message)
+- agent_to_output: Agent → ChatOutput (response)
+
+### Chatbot with Tools
+```
+Note (index 0) - Documentation
+ChatInput (index 1) - User input
+Calculator (index 2) - Tool
+Agent (index 3) - Process with tool (system_prompt has instructions)
 ChatOutput (index 4) - Display result
 ```
 
 Edges:
+- input_to_agent: ChatInput → Agent (user message)
 - tool_to_agent: Calculator → Agent (makes tool available)
-- prompt_to_agent: Prompt → Agent (provides input)
-- agent_to_output: Agent → ChatOutput (displays result)
+- agent_to_output: Agent → ChatOutput (response)
 
 ## Output Requirements
 
@@ -103,23 +281,40 @@ Generate a complete FlowSpec with:
 - nodes: Complete list of all nodes in order
 - edges: All necessary connections between nodes
 
+**IMPORTANT FOR SIMPLE CHATBOTS:**
+- USE OpenAIModel (node_type="openai_model") for simple chatbots
+- Put instructions in OpenAIModel's system_message field
+- Pattern: ChatInput → OpenAIModel → ChatOutput (3 nodes + 1 Note = 4 nodes total)
+- Use input_to_model and model_to_output connection types
+- Only use Agent if you need tools or complex multi-step reasoning
+
 Ensure all node indices in edges are valid (0-based, within nodes list length).
-Ensure every Agent has at least one input (prompt or tool).
+Ensure every OpenAIModel/Agent has instructions in system_message/system_prompt field.
 Ensure the flow has exactly one ChatOutput node as the final destination.
 """
 
 
-def create_planner_agent() -> Agent:
+def create_planner_agent(use_full_catalog: bool = True) -> Agent:
     """
     Create planner agent for flow generation.
 
     Phase 1: Uses GPT-4o (stable baseline)
     Phase 2: Will upgrade to GPT-5 with reasoning_effort="high"
 
+    Args:
+        use_full_catalog: If True, uses full component catalog from registry.
+                         If False, uses legacy hardcoded instructions.
+
     Returns:
         Agent configured for flow planning with structured FlowSpec output
     """
     from app.langflow.agents.hooks import create_agent_hooks
+
+    # Determine which instructions to use
+    instructions = PLANNER_INSTRUCTIONS  # Default to legacy
+
+    # Note: Full catalog will be loaded asynchronously in plan_flow_with_agent
+    # This function just sets up the agent structure
 
     return Agent(
         name="FlowPlanner",
@@ -131,12 +326,12 @@ def create_planner_agent() -> Agent:
         output_type=AgentOutputSchema(
             FlowSpec, strict_json_schema=False
         ),  # Disable strict mode for union types
-        instructions=PLANNER_INSTRUCTIONS,
+        instructions=instructions,  # Will be updated dynamically
         hooks=create_agent_hooks("FlowPlanner"),
     )
 
 
-async def plan_flow_with_agent(user_description: str) -> FlowSpec:
+async def plan_flow_with_agent(user_description: str, use_full_catalog: bool = True) -> FlowSpec:
     """
     Use agent-based planning to generate FlowSpec from user requirements.
 
@@ -145,6 +340,8 @@ async def plan_flow_with_agent(user_description: str) -> FlowSpec:
 
     Args:
         user_description: Natural language description of desired flow
+        use_full_catalog: If True, uses all 291 components from Langflow.
+                         If False, uses legacy 5 hardcoded types.
 
     Returns:
         FlowSpec with nodes and edges ready for conversion to Langflow JSON
@@ -155,7 +352,26 @@ async def plan_flow_with_agent(user_description: str) -> FlowSpec:
     """
     from agents import Runner
 
-    planner = create_planner_agent()
+    from app.langflow.node_library import generate_essential_catalog
+
+    # Create planner agent
+    planner = create_planner_agent(use_full_catalog=use_full_catalog)
+
+    # If using full catalog, load component registry and update instructions
+    if use_full_catalog:
+        try:
+            registry = await get_component_registry()
+            catalog = generate_essential_catalog(registry)
+
+            # Update agent instructions with component catalog
+            planner.instructions = get_planner_instructions_with_components(catalog)
+
+            print(f"✅ Loaded {len(registry.components)} components from Langflow")
+            print(f"📋 Using essential catalog with {len(registry.by_category)} categories")
+        except Exception as e:
+            print(f"⚠️ Failed to load component catalog: {e}")
+            print("⚠️ Falling back to legacy hardcoded instructions")
+            planner.instructions = PLANNER_INSTRUCTIONS
 
     # Run agent with single turn (planning is one-shot task)
     result = await Runner.run(
