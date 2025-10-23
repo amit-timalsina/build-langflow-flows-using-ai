@@ -7,11 +7,13 @@ generating flow specifications.
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PromptNodeSpec(BaseModel):
     """Specification for a Prompt node with custom variables."""
+
+    model_config = ConfigDict(extra="forbid")
 
     node_type: Literal["prompt"] = "prompt"
     template_text: str = Field(
@@ -29,6 +31,8 @@ class PromptNodeSpec(BaseModel):
 class AgentNodeSpec(BaseModel):
     """Specification for an Agent node."""
 
+    model_config = ConfigDict(extra="forbid")
+
     node_type: Literal["agent"] = "agent"
     system_prompt: str = Field(
         description="Detailed instructions for the agent explaining its role, steps to follow, and output format"
@@ -45,6 +49,8 @@ class AgentNodeSpec(BaseModel):
 class ToolNodeSpec(BaseModel):
     """Specification for a Tool node (Calculator, etc.)."""
 
+    model_config = ConfigDict(extra="forbid")
+
     node_type: Literal["calculator"] = "calculator"
     tool_name: Optional[Literal["Calculator"]] = Field(
         default="Calculator",
@@ -54,6 +60,8 @@ class ToolNodeSpec(BaseModel):
 
 class NoteNodeSpec(BaseModel):
     """Specification for a Note/Documentation node."""
+
+    model_config = ConfigDict(extra="forbid")
 
     node_type: Literal["note"] = "note"
     content: str = Field(
@@ -66,11 +74,15 @@ class NoteNodeSpec(BaseModel):
 class ChatOutputNodeSpec(BaseModel):
     """Specification for a ChatOutput node."""
 
+    model_config = ConfigDict(extra="forbid")
+
     node_type: Literal["chat_output"] = "chat_output"
 
 
 class EdgeSpec(BaseModel):
     """Specification for connecting two nodes."""
+
+    model_config = ConfigDict(extra="forbid")
 
     source_node_index: int = Field(
         description="Index of the source node in the nodes list (0-based)"
@@ -85,6 +97,8 @@ class EdgeSpec(BaseModel):
 
 class FlowSpec(BaseModel):
     """Complete specification for a Langflow flow."""
+
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(description="Name of the flow")
     description: str = Field(description="Brief description of what the flow does")
@@ -105,10 +119,50 @@ class FlowSpec(BaseModel):
 class FlowPlanningRequest(BaseModel):
     """Request format for the LLM to plan a flow."""
 
+    model_config = ConfigDict(extra="forbid")
+
     user_description: str = Field(
         description="What the user wants the flow to do, in natural language"
     )
     available_tools: list[str] = Field(
         default=["Calculator"],
         description="List of tools currently available to use in flows",
+    )
+
+
+class ValidationError(BaseModel):
+    """A single validation error or warning."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    error_type: Literal["schema", "semantic", "connection", "best_practice"] = Field(
+        description="Category of error: schema (structure), semantic (logic), connection (invalid edges), best_practice (suggestions)"
+    )
+    severity: Literal["error", "warning"] = Field(
+        description="Severity level: error (blocks validation), warning (suggestion for improvement)"
+    )
+    message: str = Field(description="Human-readable description of the issue")
+    node_index: Optional[int] = Field(
+        default=None, description="Index of the node with the issue, if applicable"
+    )
+    suggested_fix: Optional[str] = Field(
+        default=None, description="Suggested correction for the issue"
+    )
+
+
+class ValidationResult(BaseModel):
+    """Result of flow validation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_valid: bool = Field(
+        description="True if flow passes all validation checks (no errors, warnings are OK)"
+    )
+    errors: list[ValidationError] = Field(
+        default_factory=list,
+        description="List of error-level issues that prevent the flow from working",
+    )
+    warnings: list[ValidationError] = Field(
+        default_factory=list,
+        description="List of warning-level suggestions for improving the flow",
     )
