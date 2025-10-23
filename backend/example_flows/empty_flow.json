@@ -1,0 +1,28 @@
+{
+    "name": "New Flow",
+    "description": "Innovation in Interaction, Revolution in Revenue.",
+    "icon": null,
+    "icon_bg_color": null,
+    "gradient": null,
+    "data": {
+        "nodes": [],
+        "edges": [],
+        "viewport": {
+            "zoom": 1,
+            "x": 0,
+            "y": 0
+        }
+    },
+    "is_component": false,
+    "updated_at": "2025-10-21T03:08:47+00:00",
+    "webhook": false,
+    "endpoint_name": null,
+    "tags": [],
+    "locked": false,
+    "mcp_enabled": true,
+    "action_name": null,
+    "action_description": null,
+    "access_type": "PRIVATE",
+    "user_id": "33a2c8cf-2860-4cb2-a38c-f049221c71f6",
+    "folder_id": "5641d9ed-8a27-4006-96e8-fca2035d9173"
+}
