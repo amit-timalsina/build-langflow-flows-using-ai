@@ -9,11 +9,15 @@ Decision 2: Reasoning effort proportional to task complexity
 """
 
 from agents import Agent, AgentOutputSchema, ModelSettings
+from dotenv import load_dotenv
+from openai.types.shared import Reasoning
 
 from app.langflow.schemas import FlowSpec
 
 # Global registry instance (initialized on first use)
 _component_registry = None
+# Load environment variables
+load_dotenv()
 
 
 async def get_component_registry():
@@ -31,77 +35,109 @@ async def get_component_registry():
 
 def get_planner_instructions_with_components(component_catalog: str) -> str:
     """Generate planner instructions with full component catalog."""
-    return f"""
+    return f"""\
 You are an expert Langflow architect. Design complete flows based on user requirements.
 
 Output a structured FlowSpec with nodes and edges that will be converted to Langflow JSON.
 
 {component_catalog}
 
-## Connection Guidelines
+## Connection Types (edges)
 
-When designing flows, follow these connection patterns:
+1. **input_to_model** - Connect ChatInput to OpenAIModel node
+   - User input goes to the model
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of OpenAIModel node
 
-1. **Data Flow Connections**
-   - Text/Prompt nodes → Agent/Model nodes (provides input)
-   - Agent/Model nodes → Output nodes (displays results)
-   - Data loaders → Text splitters → Embeddings → Vector stores (RAG pipeline)
+2. **input_to_agent** - Connect ChatInput to Agent node directly
+   - User input goes straight to the agent
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of Agent node
 
-2. **Tool Connections**
-   - Tool nodes → Agent nodes (makes tools available to agents)
-   - Search APIs → Agents (enables search capabilities)
+3. **input_to_prompt** - Connect ChatInput to Prompt node
+   - User input populates prompt template variables
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of Prompt node
 
-3. **RAG Pattern Connections**
-   - Document loaders → Text splitters (chunk documents)
-   - Text chunks → Embeddings (vectorize text)
-   - Embeddings + Data → Vector stores (store vectors)
-   - Vector stores → Retrievers → Agents (retrieval augmented generation)
+4. **prompt_to_agent** - Connect Prompt node to Agent node
+   - The prompt provides input to the agent
+   - source_node_index: index of Prompt node
+   - target_node_index: index of Agent node
 
-4. **Multi-Agent Connections**
-   - Multiple agent nodes with different roles
-   - Use logic nodes for conditional routing
-   - Output from one agent → Input to another agent
+4. **prompt_to_agent** - Connect Prompt node to Agent node
+   - The prompt provides input to the agent
+   - source_node_index: index of Prompt node
+   - target_node_index: index of Agent node
+
+5. **tool_to_agent** - Connect Tool node to Agent node
+   - Makes the tool available to the agent
+   - source_node_index: index of Tool (Calculator) node
+   - target_node_index: index of Agent node
+
+6. **model_to_output** - Connect OpenAIModel node to ChatOutput node
+   - Routes model's response to display
+   - source_node_index: index of OpenAIModel node
+   - target_node_index: index of ChatOutput node
+
+7. **agent_to_output** - Connect Agent node to ChatOutput node
+   - Routes agent's response to display
+   - source_node_index: index of Agent node
+   - target_node_index: index of ChatOutput node
+
+8. **input_to_output** - Connect ChatInput directly to ChatOutput
+   - Simple passthrough (rare, mostly for testing)
+   - source_node_index: index of ChatInput node
+   - target_node_index: index of ChatOutput node
 
 ## Design Principles
 
-1. **Start with input nodes** (ChatInput, TextInput, File, URL, etc.)
-2. **Add processing nodes** based on workflow type:
-   - For RAG: Text splitters, embeddings, vector stores
-   - For agents: Prompt templates, tools, memory
-   - For data processing: Parsers, transformers, filters
-3. **Include model/agent nodes** for AI processing
-4. **End with output nodes** (ChatOutput, TextOutput)
-5. **Use logic nodes** for conditional flows and routing
-6. **Add memory nodes** for stateful conversations
+1. **Always start with ChatInput** for Playground compatibility
+2. **Include a Note node** explaining the flow's purpose
+3. **Connect ChatInput directly to Agent** for user input (use input_to_agent)
+4. **Use Agent's system_prompt field** for instructions (don't create separate Prompt node for simple flows)
+5. **Connect tools to agents** that need them (tool_to_agent)
+6. **Agent responses go to ChatOutput** for display (agent_to_output)
+7. **Keep flows simple** - avoid unnecessary intermediate nodes
 
-## Common Flow Patterns
+## Typical Flow Structures
 
-### Simple Chat Bot
+### Simple Chatbot with OpenAIModel (MOST RECOMMENDED)
 ```
-ChatInput → OpenAIModel → ChatOutput
-```
-**or**
-```
-ChatInput → Prompt → OpenAI/Anthropic → ChatOutput
+Note (index 0) - Documentation
+ChatInput (index 1) - User input from Playground  
+OpenAIModel (index 2) - Process input (use system_message for instructions)
+ChatOutput (index 3) - Display result
 ```
 
-### RAG System
+Edges:
+- input_to_model: ChatInput → OpenAIModel (user message)
+- model_to_output: OpenAIModel → ChatOutput (response)
+
+### Simple Chatbot with Agent (for tool use)
 ```
-File/URL → Text Splitter → Embeddings → Vector Store (Pinecone/Chroma)
-ChatInput → Prompt → Agent (with Vector Store retrieval) → ChatOutput
+Note (index 0) - Documentation
+ChatInput (index 1) - User input from Playground  
+Agent (index 2) - Process input (use system_prompt field for instructions)
+ChatOutput (index 3) - Display result
 ```
 
-### Multi-Agent System
+Edges:
+- input_to_agent: ChatInput → Agent (user message)
+- agent_to_output: Agent → ChatOutput (response)
+
+### Chatbot with Tools
 ```
-ChatInput → Agent 1 (Research) → Agent 2 (Analysis) → Agent 3 (Summary) → ChatOutput
+Note (index 0) - Documentation
+ChatInput (index 1) - User input
+Calculator (index 2) - Tool
+Agent (index 3) - Process with tool (system_prompt has instructions)
+ChatOutput (index 4) - Display result
 ```
 
-### Tool-Using Agent
-```
-ChatInput → Prompt → Agent
-Calculator/Search/APIs → Agent (as tools)
-Agent → ChatOutput
-```
+Edges:
+- input_to_agent: ChatInput → Agent (user message)
+- tool_to_agent: Calculator → Agent (makes tool available)
+- agent_to_output: Agent → ChatOutput (response)
 
 ## Output Requirements
 
@@ -109,16 +145,19 @@ Generate a complete FlowSpec with:
 - name: Clear, descriptive flow name
 - description: Brief explanation of what the flow does
 - tags: Relevant categorization tags
-- nodes: Complete list of all nodes with correct node_type names from catalog
+- nodes: Complete list of all nodes in order
 - edges: All necessary connections between nodes
 
-**IMPORTANT:** Use exact component names from the catalog above. For example:
-- Use "OpenAI" not "openai_model"
-- Use "Pinecone" not "pinecone_vector_store"
-- Use "CharacterTextSplitter" not "text_splitter"
+**IMPORTANT FOR SIMPLE CHATBOTS:**
+- USE OpenAIModel (node_type="openai_model") for simple chatbots
+- Put instructions in OpenAIModel's system_message field
+- Pattern: ChatInput → OpenAIModel → ChatOutput (3 nodes + 1 Note = 4 nodes total)
+- Use input_to_model and model_to_output connection types
+- Only use Agent if you need tools or complex multi-step reasoning
 
 Ensure all node indices in edges are valid (0-based, within nodes list length).
-Ensure proper data flow from inputs through processing to outputs.
+Ensure every OpenAIModel/Agent has instructions in system_message/system_prompt field.
+Ensure the flow has exactly one ChatOutput node as the final destination.
 """
 
 
@@ -297,10 +336,6 @@ Ensure the flow has exactly one ChatOutput node as the final destination.
 def create_planner_agent(use_full_catalog: bool = True) -> Agent:
     """
     Create planner agent for flow generation.
-
-    Phase 1: Uses GPT-4o (stable baseline)
-    Phase 2: Will upgrade to GPT-5 with reasoning_effort="high"
-
     Args:
         use_full_catalog: If True, uses full component catalog from registry.
                          If False, uses legacy hardcoded instructions.
@@ -318,11 +353,8 @@ def create_planner_agent(use_full_catalog: bool = True) -> Agent:
 
     return Agent(
         name="FlowPlanner",
-        model="gpt-4o",  # Phase 1: Start with GPT-4o
-        model_settings=ModelSettings(
-            temperature=0.1,  # Low temperature for consistent, structured output
-            # NOTE: Will add reasoning_effort="high" in Phase 2 with GPT-5
-        ),
+        model="gpt-5",
+        model_settings=ModelSettings(reasoning=Reasoning(effort="medium", summary="auto")),
         output_type=AgentOutputSchema(
             FlowSpec, strict_json_schema=False
         ),  # Disable strict mode for union types
