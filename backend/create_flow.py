@@ -18,12 +18,21 @@ import asyncio
 import sys
 from pathlib import Path
 
+import nest_asyncio  # type: ignore[import-untyped]
 from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
+from langfuse import get_client
+from openinference.instrumentation.openai_agents import OpenAIAgentsInstrumentor
 
 from app.langflow.agents import create_flow_with_orchestrator
+
+load_dotenv(".env")
+langfuse = get_client()
+if langfuse.auth_check():
+    print("Langfuse client is authenticated and ready!")
+else:
+    print("Authentication failed. Please check your credentials and host.")
+OpenAIAgentsInstrumentor().instrument()
+nest_asyncio.apply()
 
 
 async def create_flow(description: str, verbose: bool = False) -> None:
