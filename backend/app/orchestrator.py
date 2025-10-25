@@ -1,0 +1,319 @@
+"""Main orchestrator for the Langflow flow generation pipeline."""
+
+from typing import Any, Dict, List, Optional
+
+from agents import Runner
+
+from .agents import create_flow_context, create_planning_context, create_retry_context
+from .agents.flow_agent import create_flow_agent
+from .agents.planner_agent import create_planner_agent
+from .agents.retry_agent import create_retry_agent
+from .flow_state import (
+    get_flow_state,
+    increment_validation_attempts,
+    set_last_error,
+    update_flow_id,
+    update_flow_spec,
+    update_plan,
+)
+from .langflow import build_flow_from_spec
+from .langflow.node_library import ComponentRegistry, generate_essential_catalog
+from .langflow.schemas import FlowSpec, Plan, ValidationResult
+from .langflow_api import (
+    create_flow_with_retry,
+    get_langflow_client,
+    update_flow_with_retry,
+)
+from .validator import validate_flow_spec
+
+
+class FlowGenerationResult:
+    """Result of flow generation process."""
+
+    def __init__(
+        self,
+        success: bool,
+        flow_id: Optional[str] = None,
+        flow_spec: Optional[FlowSpec] = None,
+        plan: Optional[Plan] = None,
+        validation_result: Optional[ValidationResult] = None,
+        error_message: Optional[str] = None,
+        test_result: Optional[Dict[str, Any]] = None,
+    ):
+        self.success = success
+        self.flow_id = flow_id
+        self.flow_spec = flow_spec
+        self.plan = plan
+        self.validation_result = validation_result
+        self.error_message = error_message
+        self.test_result = test_result
+
+
+class FlowOrchestrator:
+    """Orchestrates the complete flow generation pipeline."""
+
+    def __init__(self):
+        """Initialize the orchestrator."""
+        self.component_registry: Optional[ComponentRegistry] = None
+        self.component_catalog: str = ""
+        self.component_schemas: Dict[str, Any] = {}
+
+    async def initialize(self) -> None:
+        """Initialize the orchestrator with component registry."""
+        if self.component_registry is None:
+            self.component_registry = ComponentRegistry()
+            await self.component_registry.initialize(
+                langflow_url="http://localhost:7860",
+                use_cache=True,
+                force_refresh=False,
+            )
+
+            # Generate essential catalog
+            self.component_catalog = generate_essential_catalog(self.component_registry)
+
+            # Build component schemas for context
+            self.component_schemas = {
+                name: {
+                    "description": comp.description,
+                    "inputs": [
+                        {
+                            "name": inp.name,
+                            "display_name": inp.display_name,
+                            "type": inp.type,
+                            "required": inp.required,
+                        }
+                        for inp in comp.inputs
+                    ],
+                    "outputs": [
+                        {
+                            "name": out.name,
+                            "display_name": out.display_name,
+                            "type": out.type,
+                        }
+                        for out in comp.outputs
+                    ],
+                }
+                for name, comp in self.component_registry.components.items()
+            }
+
+    async def create_or_update_flow(
+        self,
+        thread_id: str,
+        user_description: str,
+        conversation_history: List[Dict[str, Any]],
+    ) -> FlowGenerationResult:
+        """
+        Create or update a flow based on user description.
+
+        Args:
+            thread_id: Thread ID for state tracking
+            user_description: User's flow requirements
+            conversation_history: Conversation context
+
+        Returns:
+            FlowGenerationResult with success status and details
+        """
+        try:
+            # Initialize if needed
+            await self.initialize()
+
+            # Get current state
+            current_state = await get_flow_state(thread_id)
+
+            # Step 1: Planning Context Creator
+            planning_context = create_planning_context(
+                conversation_history, current_state, self.component_catalog
+            )
+
+            # Step 2: Planner Agent
+            planner = create_planner_agent()
+            plan_result = await Runner.run(
+                starting_agent=planner, input=planning_context, max_turns=1
+            )
+            plan = plan_result.final_output
+
+            if not isinstance(plan, Plan):
+                return FlowGenerationResult(
+                    success=False,
+                    error_message="Planner agent failed to generate valid Plan",
+                )
+
+            # Update state with plan
+            await update_plan(thread_id, plan)
+
+            # Step 3: Flow Context Creator
+            flow_context = create_flow_context(
+                conversation_history, current_state, plan, self.component_schemas
+            )
+
+            # Step 4: Flow Generator Agent
+            flow_agent = create_flow_agent()
+            flow_result = await Runner.run(
+                starting_agent=flow_agent, input=flow_context, max_turns=1
+            )
+            flow_spec = flow_result.final_output
+
+            if not isinstance(flow_spec, FlowSpec):
+                return FlowGenerationResult(
+                    success=False,
+                    error_message="Flow generator agent failed to generate valid FlowSpec",
+                )
+
+            # Step 5: Validation
+            validation_result = validate_flow_spec(flow_spec)
+
+            # Step 6: Retry loop if validation fails
+            max_retries = 3
+            retry_count = 0
+
+            while not validation_result.is_valid and retry_count < max_retries:
+                await increment_validation_attempts(thread_id)
+                retry_count += 1
+
+                # Retry Context Creator
+                retry_context = create_retry_context(
+                    conversation_history,
+                    current_state,
+                    flow_spec,
+                    validation_result,
+                    self.component_schemas,
+                )
+
+                # Retry Agent
+                retry_agent = create_retry_agent()
+                retry_result = await Runner.run(
+                    starting_agent=retry_agent, input=retry_context, max_turns=1
+                )
+                corrected_flow_spec = retry_result.final_output
+
+                if not isinstance(corrected_flow_spec, FlowSpec):
+                    await set_last_error(
+                        thread_id,
+                        f"Retry agent failed to generate valid FlowSpec (attempt {retry_count})",
+                    )
+                    continue
+
+                # Update flow spec and re-validate
+                flow_spec = corrected_flow_spec
+                validation_result = validate_flow_spec(flow_spec)
+
+            # Check if validation succeeded
+            if not validation_result.is_valid:
+                await set_last_error(
+                    thread_id,
+                    f"Flow validation failed after {max_retries} retry attempts",
+                )
+                return FlowGenerationResult(
+                    success=False,
+                    flow_spec=flow_spec,
+                    plan=plan,
+                    validation_result=validation_result,
+                    error_message=f"Validation failed after {max_retries} attempts. Errors: {[e.message for e in validation_result.errors]}",
+                )
+
+            # Update state with validated flow spec
+            await update_flow_spec(thread_id, flow_spec)
+
+            # Step 7: Convert FlowSpec to Langflow JSON
+            flow_json = build_flow_from_spec(flow_spec, self.component_registry)
+
+            # Step 8: Create or update flow in Langflow
+            current_state = await get_flow_state(thread_id)
+            if current_state.flow_id:
+                # Update existing flow
+                api_result = await update_flow_with_retry(
+                    current_state.flow_id, flow_json
+                )
+                flow_id = current_state.flow_id
+            else:
+                # Create new flow
+                api_result = await create_flow_with_retry(flow_json)
+                flow_id = api_result.get("id")
+                await update_flow_id(thread_id, flow_id)
+
+            # Step 9: Test execution
+            test_result = None
+            try:
+                client = get_langflow_client()
+                test_result = await client.test_flow(flow_id)
+            except Exception as e:
+                # Test failure is not critical
+                test_result = {"error": str(e), "success": False}
+
+            return FlowGenerationResult(
+                success=True,
+                flow_id=flow_id,
+                flow_spec=flow_spec,
+                plan=plan,
+                validation_result=validation_result,
+                test_result=test_result,
+            )
+
+        except Exception as e:
+            import traceback
+            import logging
+
+            logger = logging.getLogger(__name__)
+            logger.error(f"Flow generation failed: {e}")
+            logger.error(traceback.format_exc())
+            await set_last_error(thread_id, str(e))
+            return FlowGenerationResult(
+                success=False, error_message=f"Flow generation failed: {str(e)}"
+            )
+
+    async def test_flow(
+        self, thread_id: str, test_input: str = "Hello, this is a test"
+    ) -> Dict[str, Any]:
+        """
+        Test the current flow with a test input.
+
+        Args:
+            thread_id: Thread ID to get flow from
+            test_input: Test message to send
+
+        Returns:
+            Test execution results
+        """
+        try:
+            current_state = await get_flow_state(thread_id)
+            if not current_state.flow_id:
+                return {"error": "No active flow found", "success": False}
+
+            client = get_langflow_client()
+            return await client.test_flow(current_state.flow_id, test_input)
+
+        except Exception as e:
+            return {"error": str(e), "success": False}
+
+    async def get_flow_details(self, thread_id: str) -> Dict[str, Any]:
+        """
+        Get details of the current flow.
+
+        Args:
+            thread_id: Thread ID to get flow from
+
+        Returns:
+            Flow details
+        """
+        try:
+            current_state = await get_flow_state(thread_id)
+            if not current_state.flow_id:
+                return {"error": "No active flow found"}
+
+            client = get_langflow_client()
+            return await client.get_flow(current_state.flow_id)
+
+        except Exception as e:
+            return {"error": str(e)}
+
+
+# Global orchestrator instance
+_orchestrator: Optional[FlowOrchestrator] = None
+
+
+def get_orchestrator() -> FlowOrchestrator:
+    """Get the global orchestrator instance."""
+    global _orchestrator
+    if _orchestrator is None:
+        _orchestrator = FlowOrchestrator()
+    return _orchestrator

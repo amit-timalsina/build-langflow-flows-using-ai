@@ -8,10 +8,13 @@ Decision 1: Model selection based on capability requirements
 Decision 2: Reasoning effort proportional to task complexity
 """
 
+import logging as logger
+
 from agents import Agent, AgentOutputSchema, ModelSettings
 from dotenv import load_dotenv
 from openai.types.shared import Reasoning
 
+from app.langflow.node_library.catalog import generate_component_catalog
 from app.langflow.schemas import FlowSpec
 
 # Global registry instance (initialized on first use)
@@ -393,6 +396,15 @@ async def plan_flow_with_agent(user_description: str, use_full_catalog: bool = T
     if use_full_catalog:
         try:
             registry = await get_component_registry()
+            entire_catalog = generate_component_catalog(
+                registry=registry,
+                categories=None,
+                max_components_per_category=100,
+                include_inputs_outputs=True,
+            )
+            # write entire_catalog to a md file
+            with open("entire_catalog.md", "w") as f:
+                f.write(entire_catalog)
             catalog = generate_essential_catalog(registry)
 
             # Update agent instructions with component catalog
@@ -401,6 +413,7 @@ async def plan_flow_with_agent(user_description: str, use_full_catalog: bool = T
             print(f"✅ Loaded {len(registry.components)} components from Langflow")
             print(f"📋 Using essential catalog with {len(registry.by_category)} categories")
         except Exception as e:
+            logger.exception("Failed to load component catalog for planner agent")
             print(f"⚠️ Failed to load component catalog: {e}")
             print("⚠️ Falling back to legacy hardcoded instructions")
             planner.instructions = PLANNER_INSTRUCTIONS

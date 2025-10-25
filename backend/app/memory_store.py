@@ -35,13 +35,17 @@ class MemoryStore(Store[dict[str, Any]]):
         return ThreadMetadata(**data).model_copy(deep=True)
 
     # -- Thread metadata -------------------------------------------------
-    async def load_thread(self, thread_id: str, context: dict[str, Any]) -> ThreadMetadata:
+    async def load_thread(
+        self, thread_id: str, context: dict[str, Any]
+    ) -> ThreadMetadata:
         state = self._threads.get(thread_id)
         if not state:
             raise NotFoundError(f"Thread {thread_id} not found")
         return self._coerce_thread_metadata(state.thread)
 
-    async def save_thread(self, thread: ThreadMetadata, context: dict[str, Any]) -> None:
+    async def save_thread(
+        self, thread: ThreadMetadata, context: dict[str, Any]
+    ) -> None:
         metadata = self._coerce_thread_metadata(thread)
         state = self._threads.get(thread.id)
         if state:
@@ -60,7 +64,10 @@ class MemoryStore(Store[dict[str, Any]]):
         context: dict[str, Any],
     ) -> Page[ThreadMetadata]:
         threads = sorted(
-            (self._coerce_thread_metadata(state.thread) for state in self._threads.values()),
+            (
+                self._coerce_thread_metadata(state.thread)
+                for state in self._threads.values()
+            ),
             key=lambda t: t.created_at or datetime.min,
             reverse=(order == "desc"),
         )
@@ -87,7 +94,7 @@ class MemoryStore(Store[dict[str, Any]]):
     # -- Thread items ----------------------------------------------------
     def _items(self, thread_id: str) -> List[ThreadItem]:
         state = self._threads.get(thread_id)
-        if state is None:
+        if not state:
             state = _ThreadState(
                 thread=ThreadMetadata(id=thread_id, created_at=datetime.utcnow()),
                 items=[],
@@ -126,7 +133,9 @@ class MemoryStore(Store[dict[str, Any]]):
     ) -> None:
         self._items(thread_id).append(item.model_copy(deep=True))
 
-    async def save_item(self, thread_id: str, item: ThreadItem, context: dict[str, Any]) -> None:
+    async def save_item(
+        self, thread_id: str, item: ThreadItem, context: dict[str, Any]
+    ) -> None:
         items = self._items(thread_id)
         for idx, existing in enumerate(items):
             if existing.id == item.id:
@@ -134,7 +143,9 @@ class MemoryStore(Store[dict[str, Any]]):
                 return
         items.append(item.model_copy(deep=True))
 
-    async def load_item(self, thread_id: str, item_id: str, context: dict[str, Any]) -> ThreadItem:
+    async def load_item(
+        self, thread_id: str, item_id: str, context: dict[str, Any]
+    ) -> ThreadItem:
         for item in self._items(thread_id):
             if item.id == item_id:
                 return item.model_copy(deep=True)
@@ -169,7 +180,9 @@ class MemoryStore(Store[dict[str, Any]]):
             "that enforces authentication and authorization before enabling uploads."
         )
 
-    async def delete_attachment(self, attachment_id: str, context: dict[str, Any]) -> None:
+    async def delete_attachment(
+        self, attachment_id: str, context: dict[str, Any]
+    ) -> None:
         raise NotImplementedError(
             "MemoryStore does not delete attachments because they are never stored."
         )

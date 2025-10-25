@@ -11,6 +11,7 @@
     "esModuleInterop": true,
     "jsx": "react-jsx"
   },
-  "include": ["src", "src/types/chatkit.d.ts", "src/types/chatkit-tools.d.ts"],
+  "include": ["src", "src/types"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
+

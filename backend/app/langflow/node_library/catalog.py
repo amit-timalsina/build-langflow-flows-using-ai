@@ -34,9 +34,9 @@ def generate_component_catalog(
     """
     if not registry.is_initialized:
         logger.error("Registry not initialized")
-        return "# Error: Component registry not initialized"
+        return "## Error: Component registry not initialized"
 
-    catalog_lines = ["# Available Langflow Components\n"]
+    catalog_lines = ["## Available Langflow Components\n"]
 
     # Get categories to include
     if categories is None:
@@ -67,11 +67,11 @@ def generate_component_catalog(
         has_more = len(components) > max_components_per_category
 
         # Category header
-        catalog_lines.append(f"\n## {category.upper()} ({len(components)} components)")
+        catalog_lines.append(f"\n### {category.upper()} ({len(components)} components)")
 
         # Show each component
         for component in components_to_show:
-            catalog_lines.append(f"\n### {component.display_name}")
+            catalog_lines.append(f"\n#### {component.display_name}")
             catalog_lines.append(f"**Description:** {component.description}")
 
             if include_inputs_outputs:
@@ -105,9 +105,9 @@ def generate_category_summary(category: str, components: list[ComponentMetadata]
         Markdown formatted summary
     """
     if not components:
-        return f"## {category.upper()} (0 components)\n\nNo components available."
+        return f"### {category.upper()} (0 components)\n\nNo components available."
 
-    lines = [f"## {category.upper()} ({len(components)} components)\n"]
+    lines = [f"### {category.upper()} ({len(components)} components)\n"]
 
     for component in components:
         lines.append(f"- **{component.display_name}**: {component.description}")
@@ -198,16 +198,13 @@ def _format_inputs(component: ComponentMetadata) -> str:
 
     # Show first 3 most important inputs
     important_inputs = []
-    for inp in component.inputs[:3]:
+    for inp in component.inputs:
         inp_str = f"`{inp.name}` ({inp.type})"
         if inp.options:
-            inp_str += f" [options: {', '.join(inp.options[:3])}]"
+            inp_str += f" [options: {', '.join(str(opt) if isinstance(opt, dict) else opt for opt in inp.options)}]"
         important_inputs.append(inp_str)
 
     result = ", ".join(important_inputs)
-
-    if len(component.inputs) > 3:
-        result += f", ...and {len(component.inputs) - 3} more"
 
     return result
 

@@ -1,97 +1,240 @@
-# OpenAI ChatKit Advanced Samples
+# Langflow Flow Builder
 
-This repository contains a few advanced examples, which serve a complete [ChatKit](https://github.com/openai/chatkit-js) playground that pairs a FastAPI backend with a Vite + React frontend.
+A conversational ChatKit application for creating, modifying, and testing Langflow flows through natural language dialogue.
 
-The top-level [**backend**](backend) and [**frontend**](frontend) directories provide a basic project template that demonstrates ChatKit UI, widgets, and client tools.
+## Overview
 
-- It runs a custom ChatKit server built with [ChatKit Python SDK](https://github.com/openai/chatkit-python) and [OpenAI Agents SDK for Python](https://github.com/openai/openai-agents-python).
-- Available agent tools: `get_weather` for rendering a widget, `switch_theme` and `record_fact` as client tools
+This application transforms the CLI-based Langflow flow generator into a conversational interface that allows users to:
 
-The Vite server proxies all `/chatkit` traffic straight to the local FastAPI service so you can develop the client and server in tandem without extra wiring.
+- **Create flows** through natural language descriptions
+- **Modify existing flows** with refinement requests
+- **Test flows** with live execution and results
+- **View flow details** with rich visual feedback
+- **Handle errors** with automatic retry and user guidance
 
-## Quickstart
+## Architecture
 
-1. Start FastAPI backend API.
-2. Configure the frontend's domain key and launch the Vite app.
-3. Explore the demo flow.
+The application implements a multi-stage pipeline based on the architecture diagram:
 
-Each step is detailed below.
+1. **User Conversation** → Planning Context Creator
+2. **LLM Planner** → generates Plan with component names
+3. **Flow Context Creator** → prepares detailed context
+4. **LLM Flow Generator** → generates FlowSpec
+5. **Validation** → checks for errors
+6. **Retry Loop** (if needed) → fixes errors automatically
+7. **FlowSpec → Langflow JSON** → converts to deployable format
+8. **Push to Langflow API** → creates or updates flow
+9. **Test Execution** → runs flow and shows results
 
-### 1. Start FastAPI backend API
+## Key Features
 
-From the repository root you can bootstrap the backend in one step:
+- **Multi-turn conversational flow refinement**
+- **Automatic validation and retry** (up to 3 attempts)
+- **Flow state tracking** (create once, update thereafter)
+- **Custom ChatKit widgets** for rich visual feedback
+- **Live test execution** with results
+- **Technical error reporting** for developers
 
-```bash
-npm run backend
+## Project Structure
+
+```
+├── backend/                    # FastAPI backend
+│   ├── app/
+│   │   ├── agents/            # Multi-agent system
+│   │   │   ├── planner_agent.py
+│   │   │   ├── flow_agent.py
+│   │   │   ├── retry_agent.py
+│   │   │   ├── planning_context.py
+│   │   │   ├── flow_context.py
+│   │   │   └── retry_context.py
+│   │   ├── langflow/          # Langflow integration
+│   │   │   ├── schemas.py
+│   │   │   ├── validator.py
+│   │   │   ├── flow_builder.py
+│   │   │   └── node_library/
+│   │   ├── chat.py            # ChatKit server
+│   │   ├── orchestrator.py    # Main pipeline orchestrator
+│   │   ├── flow_state.py      # State management
+│   │   ├── langflow_api.py    # Langflow API client
+│   │   └── widgets.py         # Custom widgets
+│   └── pyproject.toml
+├── frontend/                   # React frontend
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── ChatKitPanel.tsx
+│   │   │   ├── FlowInfoPanel.tsx
+│   │   │   └── Home.tsx
+│   │   ├── hooks/
+│   │   ├── lib/
+│   │   └── main.tsx
+│   └── package.json
+├── backend-outdated/          # Original backend (preserved)
+├── frontend-outdated/         # Original frontend (preserved)
+└── examples/                  # ChatKit examples (preserved)
 ```
 
-This command runs `uv sync` for `backend/` and launches Uvicorn on `http://127.0.0.1:8000`. Make sure [uv](https://docs.astral.sh/uv/getting-started/installation/) is installed and `OPENAI_API_KEY` is exported beforehand.
+## Prerequisites
 
-If you prefer running the backend from inside `backend/`, follow the manual steps:
+- **Node.js 20+**
+- **Python 3.11+**
+- **uv** (recommended) or `pip`
+- **OpenAI API key** exported as `OPENAI_API_KEY`
+- **ChatKit domain key** exported as `VITE_CHATKIT_API_DOMAIN_KEY`
+- **Langflow instance** running on `http://localhost:7860`
+
+## Setup Instructions
+
+### 1. Backend Setup
 
 ```bash
 cd backend
 uv sync
-export OPENAI_API_KEY=sk-proj-...
+export OPENAI_API_KEY="sk-proj-..."
+export VITE_CHATKIT_API_DOMAIN_KEY="domain_pk_local_dev"
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-If you don't have uv, you can do the same with:
+The API will be available at `http://localhost:8000`.
 
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -e .
-export OPENAI_API_KEY=sk-proj-...
-uvicorn app.main:app --reload
-```
-
-The development API listens on `http://127.0.0.1:8000`.
-
-### 2. Run Vite + React frontend
-
-From the repository root you can start the frontend directly:
-
-```bash
-npm run frontend
-```
-
-This script launches Vite on `http://127.0.0.1:5170`.
-
-To configure and run the frontend manually:
+### 2. Frontend Setup
 
 ```bash
 cd frontend
 npm install
+export VITE_CHATKIT_API_DOMAIN_KEY="domain_pk_local_dev"
 npm run dev
 ```
 
-Optional configuration hooks live in [`frontend/src/lib/config.ts`](frontend/src/lib/config.ts) if you want to tweak API URLs or UI defaults.
+The frontend will be available at `http://localhost:5170`.
 
-To launch both the backend and frontend together from the repository root, you can use `npm start`. This command also requires `uv` plus the necessary environment variables (for example `OPENAI_API_KEY`) to be set beforehand.
+### 3. Langflow Setup
 
-The Vite dev server runs at `http://127.0.0.1:5170`, and this works fine for local development. However, for production deployments:
+Ensure Langflow is running on `http://localhost:7860` with the API enabled.
 
-1. Host the frontend on infrastructure you control behind a managed domain.
-2. Register that domain on the [domain allowlist page](https://platform.openai.com/settings/organization/security/domain-allowlist) and add it to [`frontend/vite.config.ts`](frontend/vite.config.ts) under `server.allowedHosts`.
-3. Set `VITE_CHATKIT_API_DOMAIN_KEY` to the value returned by the allowlist page.
+## Usage
 
-If you want to verify this remote access during development, temporarily expose the app with a tunnel (e.g. `ngrok http 5170` or `cloudflared tunnel --url http://localhost:5170`) and add that hostname to your domain allowlist before testing.
+### Starting a Conversation
 
-### 3. Explore the demo flow
+1. Open the frontend at `http://localhost:5170`
+2. Start typing your flow requirements in the chat
+3. The system will guide you through the creation process
 
-With the app reachable locally or via a tunnel, open it in the browser and try a few interactions. The sample ChatKit UI ships with three tools that trigger visible actions in the pane:
+### Example Conversations
 
-1. **Fact Recording** - prompt: `My name is Kaz`
-2. **Weather Info** - prompt: `What's the weather in San Francisco today?`
-3. **Theme Switcher** - prompt: `Change the theme to dark mode` 
+**Simple Chatbot:**
+```
+User: "Create a simple chatbot that answers questions"
+Assistant: [Creates flow with ChatInput → OpenAIModel → ChatOutput]
+```
 
-## What's next
+**Calculator Flow:**
+```
+User: "Create a calculator that can do math"
+Assistant: [Creates flow with ChatInput → Agent → Calculator → ChatOutput]
+```
 
-Under the [`examples`](examples) directory, you'll find three more sample apps that ground the starter kit in real-world scenarios:
+**Flow Modification:**
+```
+User: "Change the model to GPT-4o"
+Assistant: [Updates existing flow with new model]
+```
 
-1. [**Customer Support**](examples/customer-support): airline customer support workflow.
-2. [**Knowledge Assistant**](examples/knowledge-assistant): knowledge-base agent backed by OpenAI's File Search tool.
-3. [**Marketing Assets**](examples/marketing-assets): marketing creative workflow.
+### Widget Features
 
-Each example under [`examples/`](examples) includes the helper scripts (`npm start`, `npm run frontend`, `npm run backend`) pre-configured with its dedicated ports, so you can `cd` into an example and run `npm start` to boot its backend and frontend together. Please note that when you run `npm start`, `uv` must already be installed and all required environment variables should be exported.
+- **FlowStatusWidget**: Shows creation progress and flow metadata
+- **FlowTestResultWidget**: Displays test execution results
+- **ValidationErrorWidget**: Shows validation errors with technical details
+- **FlowDetailsWidget**: Provides complete flow information
+
+## Development
+
+### Backend Development
+
+The backend uses a multi-agent architecture:
+
+- **Planner Agent**: Generates high-level plans
+- **Flow Generator Agent**: Creates detailed FlowSpecs
+- **Retry Agent**: Fixes validation errors
+- **Orchestrator**: Coordinates the entire pipeline
+
+### Frontend Development
+
+The frontend uses React with ChatKit integration:
+
+- **ChatKitPanel**: Main chat interface
+- **FlowInfoPanel**: Flow status and actions
+- **Custom Widgets**: Rich visual feedback
+
+### Testing
+
+```bash
+# Backend tests
+cd backend
+uv run pytest
+
+# Frontend tests
+cd frontend
+npm test
+```
+
+## Configuration
+
+### Environment Variables
+
+- `OPENAI_API_KEY`: OpenAI API key for agents
+- `VITE_CHATKIT_API_DOMAIN_KEY`: ChatKit domain key
+- `LANGFLOW_API_KEY`: Langflow API key (optional)
+- `LANGFLOW_BASE_URL`: Langflow instance URL (default: http://localhost:7860)
+
+### Langflow Configuration
+
+Ensure your Langflow instance has:
+- API enabled
+- CORS configured for localhost
+- Authentication set up (if required)
+
+## Troubleshooting
+
+### Common Issues
+
+1. **ChatKit Connection Failed**
+   - Check `VITE_CHATKIT_API_DOMAIN_KEY` is set
+   - Verify backend is running on port 8000
+
+2. **Langflow API Errors**
+   - Ensure Langflow is running on port 7860
+   - Check API key configuration
+   - Verify CORS settings
+
+3. **Flow Creation Fails**
+   - Check validation errors in the UI
+   - Review Langflow logs
+   - Verify component registry is loaded
+
+### Debug Mode
+
+Enable debug logging:
+
+```bash
+export LOG_LEVEL=DEBUG
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Add tests
+5. Submit a pull request
+
+## License
+
+MIT License - see LICENSE file for details.
+
+## Support
+
+For issues and questions:
+- Check the troubleshooting section
+- Review the code documentation
+- Open an issue on GitHub

@@ -73,7 +73,9 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
 
         elif isinstance(node_spec, ToolNodeSpec):
             if node_spec.tool_name == "Calculator":
-                node = build_node_from_registry(registry, "CalculatorComponent", position=position)
+                node = build_node_from_registry(
+                    registry, "CalculatorComponent", position=position
+                )
                 node_ids.append(node["id"])
                 node_types.append("CalculatorComponent")
                 builder.add_node(node)
@@ -99,6 +101,7 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
                 "system_prompt": node_spec.system_prompt,
                 "model_name": node_spec.model_name or "gpt-4o-mini",
                 "temperature": node_spec.temperature or 0.7,
+                # Don't set api_key - let Langflow use its configured key
             }
             node = build_node_from_registry(
                 registry,
@@ -115,6 +118,7 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
                 "system_message": node_spec.system_message or "",
                 "model_name": node_spec.model_name or "gpt-4o-mini",
                 "temperature": node_spec.temperature or 0.1,
+                # Don't set api_key - let Langflow use its configured key
             }
             node = build_node_from_registry(
                 registry,
@@ -142,7 +146,10 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
             # ChatInput → Prompt (for prompt template variables)
             # Get the first custom field from the target prompt node
             target_node_spec = spec.nodes[edge_spec.target_node_index]
-            if isinstance(target_node_spec, PromptNodeSpec) and target_node_spec.custom_fields:
+            if (
+                isinstance(target_node_spec, PromptNodeSpec)
+                and target_node_spec.custom_fields
+            ):
                 target_field = target_node_spec.custom_fields[0]
             else:
                 target_field = "user_input"  # Default fallback

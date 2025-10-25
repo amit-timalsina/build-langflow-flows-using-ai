@@ -1,29 +1,53 @@
-"""FastAPI entrypoint wiring the ChatKit server and REST endpoints."""
+"""FastAPI entrypoint for Langflow Flow Builder ChatKit application."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from chatkit.server import StreamingResult
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
 from starlette.responses import JSONResponse
+from chatkit.server import StreamingResult
 
-from .chat import (
-    FactAssistantServer,
-    create_chatkit_server,
+from langfuse import get_client
+from openinference.instrumentation.openai_agents import OpenAIAgentsInstrumentor
+
+
+from .chat import FlowBuilderServer, create_flow_builder_server
+from .flow_state import get_flow_state
+
+load_dotenv(".env")
+app = FastAPI(title="Langflow Flow Builder API")
+langfuse = get_client()
+if langfuse.auth_check():
+    print("Langfuse client is authenticated and ready!")
+else:
+    print("Authentication failed. Please check your credentials and host.")
+OpenAIAgentsInstrumentor().instrument()
+
+
+# Configure CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5170",
+        "http://127.0.0.1:5170",
+        "http://localhost:5173",  # Alternative Vite port
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
-from .facts import fact_store
-from .langflow.agents import create_flow_with_orchestrator
 
-app = FastAPI(title="ChatKit API")
-
-_chatkit_server: FactAssistantServer | None = create_chatkit_server()
+_flow_builder_server: FlowBuilderServer | None = create_flow_builder_server()
 
 
-def get_chatkit_server() -> FactAssistantServer:
-    if _chatkit_server is None:
+def get_flow_builder_server() -> FlowBuilderServer:
+    """Get the flow builder server instance."""
+    if _flow_builder_server is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
@@ -31,13 +55,14 @@ def get_chatkit_server() -> FactAssistantServer:
                 "package to enable the conversational endpoint."
             ),
         )
-    return _chatkit_server
+    return _flow_builder_server
 
 
 @app.post("/chatkit")
 async def chatkit_endpoint(
-    request: Request, server: FactAssistantServer = Depends(get_chatkit_server)
+    request: Request, server: FlowBuilderServer = Depends(get_flow_builder_server)
 ) -> Response:
+    """Main ChatKit endpoint for flow building conversations."""
     payload = await request.body()
     result = await server.process(payload, {"request": request})
     if isinstance(result, StreamingResult):
@@ -47,90 +72,24 @@ async def chatkit_endpoint(
     return JSONResponse(result)
 
 
-@app.get("/facts")
-async def list_facts() -> dict[str, Any]:
-    facts = await fact_store.list_saved()
-    return {"facts": [fact.as_dict() for fact in facts]}
-
-
-@app.post("/facts/{fact_id}/save")
-async def save_fact(fact_id: str) -> dict[str, Any]:
-    fact = await fact_store.mark_saved(fact_id)
-    if fact is None:
-        raise HTTPException(status_code=404, detail="Fact not found")
-    return {"fact": fact.as_dict()}
-
-
-@app.post("/facts/{fact_id}/discard")
-async def discard_fact(fact_id: str) -> dict[str, Any]:
-    fact = await fact_store.discard(fact_id)
-    if fact is None:
-        raise HTTPException(status_code=404, detail="Fact not found")
-    return {"fact": fact.as_dict()}
+@app.get("/flow-state/{thread_id}")
+async def get_flow_state_endpoint(thread_id: str) -> dict[str, Any]:
+    """Get current flow state for a thread (for debugging)."""
+    try:
+        state = await get_flow_state(thread_id)
+        return {
+            "thread_id": thread_id,
+            "flow_id": state.flow_id,
+            "flow_name": state.flow_spec.name if state.flow_spec else None,
+            "validation_attempts": state.validation_attempts,
+            "has_plan": state.plan is not None,
+            "has_flow_spec": state.flow_spec is not None,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"Flow state not found: {str(e)}")
 
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:
-    return {"status": "healthy"}
-
-
-# Langflow Flow Generation Endpoint
-class FlowRequest(BaseModel):
-    """Request model for flow creation."""
-
-    description: str
-
-
-class FlowResponse(BaseModel):
-    """Response model for flow creation."""
-
-    success: bool
-    flow_name: str | None = None
-    flow_id: str | None = None
-    node_count: int = 0
-    edge_count: int = 0
-    saved_path: str | None = None
-    error_message: str | None = None
-
-
-@app.post("/langflow/create-flow", response_model=FlowResponse)
-async def create_langflow_flow(request: FlowRequest) -> FlowResponse:
-    """
-    Create a Langflow flow from a natural language description.
-
-    This endpoint uses a multi-agent system to:
-    1. Plan the flow architecture (Planner Agent)
-    2. Build the Langflow JSON (Builder Agent)
-    3. Post to Langflow API (Orchestrator)
-
-    Args:
-        request: Flow creation request with natural language description
-
-    Returns:
-        Flow creation result with flow ID and metadata
-
-    Example:
-        ```
-        POST /langflow/create-flow
-        {
-            "description": "Create a chatbot with GPT-4 and memory"
-        }
-        ```
-    """
-    try:
-        result = await create_flow_with_orchestrator(request.description)
-
-        return FlowResponse(
-            success=result.success,
-            flow_name=result.flow_name,
-            flow_id=result.flow_id,
-            node_count=result.node_count,
-            edge_count=result.edge_count,
-            saved_path=result.saved_path,
-            error_message=result.error_message,
-        )
-    except Exception as e:
-        return FlowResponse(
-            success=False,
-            error_message=str(e),
-        )
+    """Health check endpoint."""
+    return {"status": "healthy", "service": "langflow-flow-builder"}

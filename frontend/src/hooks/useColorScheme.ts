@@ -1,39 +1,35 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { THEME_STORAGE_KEY } from "../lib/config";
-
 export type ColorScheme = "light" | "dark";
 
-function getInitialScheme(): ColorScheme {
-  if (typeof window === "undefined") {
-    return "light";
-  }
-  const stored = window.localStorage.getItem(THEME_STORAGE_KEY) as ColorScheme | null;
-  if (stored === "light" || stored === "dark") {
-    return stored;
-  }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 export function useColorScheme() {
-  const [scheme, setScheme] = useState<ColorScheme>(getInitialScheme);
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const root = document.documentElement;
-    if (scheme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
+  const [scheme, setScheme] = useState<ColorScheme>(() => {
+    // Check localStorage first
+    const stored = localStorage.getItem("color-scheme");
+    if (stored === "light" || stored === "dark") {
+      return stored;
     }
-    window.localStorage.setItem(THEME_STORAGE_KEY, scheme);
-  }, [scheme]);
+    
+    // Check system preference
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      return "dark";
+    }
+    
+    return "light";
+  });
 
-  const toggle = useCallback(() => {
-    setScheme((current) => (current === "dark" ? "light" : "dark"));
+  const handleSchemeChange = useCallback((newScheme: ColorScheme) => {
+    setScheme(newScheme);
+    localStorage.setItem("color-scheme", newScheme);
   }, []);
 
-  const setExplicit = useCallback((value: ColorScheme) => { setScheme(value); }, []);
+  useEffect(() => {
+    // Apply theme to document
+    document.documentElement.setAttribute("data-theme", scheme);
+  }, [scheme]);
 
-  return { scheme, toggle, setScheme: setExplicit };
+  return {
+    scheme,
+    setScheme: handleSchemeChange,
+  };
 }

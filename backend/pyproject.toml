@@ -1,8 +1,7 @@
 [project]
-name = "chatkit-backend"
+name = "langflow-flow-builder"
 version = "0.1.0"
-description = "FastAPI backend service for ChatKit boilerplate"
-readme = "README.md"
+description = "ChatKit-based Langflow Flow Builder"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.114.1,<0.116",
@@ -16,27 +15,9 @@ dependencies = [
     "python-dotenv>=1.1.1",
 ]
 
-[project.optional-dependencies]
-dev = [
-    "ruff>=0.6.4,<0.7",
-    "mypy>=1.8,<2",
-]
-
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.setuptools]
+[tool.hatch.build.targets.wheel]
 packages = ["app"]
-
-[tool.ruff]
-line-length = 100
-
-[tool.ruff.lint]
-extend-select = ["I"]
-
-[dependency-groups]
-dev = [
-    "pytest>=8.4.2",
-    "pytest-asyncio>=1.2.0",
-]

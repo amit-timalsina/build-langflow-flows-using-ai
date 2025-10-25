@@ -5,7 +5,7 @@ These schemas define the structure that the LLM should follow when
 generating flow specifications.
 """
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -87,7 +87,9 @@ class NoteNodeSpec(BaseModel):
         description="Markdown content for the note, including title, instructions and helpful information"
     )
     width: Optional[int] = Field(default=324, description="Width of the note in pixels")
-    height: Optional[int] = Field(default=600, description="Height of the note in pixels")
+    height: Optional[int] = Field(
+        default=600, description="Height of the note in pixels"
+    )
 
 
 class ChatInputNodeSpec(BaseModel):
@@ -210,4 +212,43 @@ class ValidationResult(BaseModel):
     warnings: list[ValidationError] = Field(
         default_factory=list,
         description="List of warning-level suggestions for improving the flow",
+    )
+
+
+class Plan(BaseModel):
+    """High-level plan for flow generation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_detail: str = Field(
+        description="Detailed description of the flow plan and rationale"
+    )
+    component_names: list[str] = Field(
+        description="List of component names that will be used in the flow"
+    )
+
+
+class FlowSessionState(BaseModel):
+    """State tracking for a flow building session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    flow_id: Optional[str] = Field(
+        default=None,
+        description="Current flow ID in Langflow (None if not created yet)",
+    )
+    flow_spec: Optional[FlowSpec] = Field(
+        default=None, description="Current FlowSpec (None if not generated yet)"
+    )
+    plan: Optional[Plan] = Field(
+        default=None, description="Current Plan (None if not generated yet)"
+    )
+    conversation_history: list[dict[str, Any]] = Field(
+        default_factory=list, description="Conversation history for context"
+    )
+    validation_attempts: int = Field(
+        default=0, description="Number of validation retry attempts"
+    )
+    last_error: Optional[str] = Field(
+        default=None, description="Last error message if validation failed"
     )
