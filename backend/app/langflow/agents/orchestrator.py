@@ -11,6 +11,7 @@ Simple linear workflow: Plan → Build → Save → Post → Return Result
 
 import asyncio
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ class FlowCreationResult(BaseModel):
 async def post_to_langflow_api(
     flow_json: dict[str, Any],
     langflow_api_url: str = "http://localhost:7860",
-    langflow_api_key: str = "sk-lmZaiURgA6dQFlimhJhAsnG5CMTRaFTqAzIKt7rnpJk",
+    langflow_api_key: str | None = None,
     max_retries: int = 3,
 ) -> dict[str, Any]:
     """
@@ -46,7 +47,7 @@ async def post_to_langflow_api(
     Args:
         flow_json: Complete Langflow flow JSON
         langflow_api_url: Base URL of Langflow API
-        langflow_api_key: API key for authentication
+        langflow_api_key: API key for authentication (if None, reads from LANGFLOW_API_KEY env var)
         max_retries: Maximum number of retry attempts
 
     Returns:
@@ -55,12 +56,16 @@ async def post_to_langflow_api(
     Raises:
         Exception: If all retries fail
     """
-    headers = {"x-api-key": langflow_api_key}
+    # Read from environment variable if not provided
+    api_key = langflow_api_key or os.getenv("LANGFLOW_API_KEY", "")
+    headers = {"x-api-key": api_key}
     url = f"{langflow_api_url}/api/v1/flows/"
 
     for attempt in range(max_retries):
         try:
-            print(f"\n📤 Posting to Langflow API (attempt {attempt + 1}/{max_retries})...")
+            print(
+                f"\n📤 Posting to Langflow API (attempt {attempt + 1}/{max_retries})..."
+            )
 
             response = httpx.post(url, json=flow_json, headers=headers, timeout=30.0)
 
