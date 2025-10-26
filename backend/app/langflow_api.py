@@ -1,6 +1,7 @@
 """Langflow API client for flow management and execution."""
 
 import asyncio
+import os
 from typing import Any, Dict, Optional
 
 import httpx
@@ -12,18 +13,19 @@ class LangflowAPIClient:
     def __init__(
         self,
         base_url: str = "http://localhost:7860",
-        api_key: str = "sk-lmZaiURgA6dQFlimhJhAsnG5CMTRaFTqAzIKt7rnpJk",
+        api_key: Optional[str] = None,
     ):
         """
         Initialize the Langflow API client.
 
         Args:
             base_url: Base URL of the Langflow instance
-            api_key: API key for authentication
+            api_key: API key for authentication (if None, reads from LANGFLOW_API_KEY env var)
         """
         self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
-        self.headers = {"x-api-key": api_key}
+        # Read from environment variable if not provided
+        self.api_key = api_key or os.getenv("LANGFLOW_API_KEY", "")
+        self.headers = {"x-api-key": self.api_key}
 
     async def create_flow(self, flow_json: Dict[str, Any]) -> Dict[str, Any]:
         """
