@@ -26,7 +26,7 @@ from openai.types.responses import ResponseInputContentParam
 from pydantic import ConfigDict, Field
 
 from .disk_store import DiskStore
-from .flow_state import clear_flow_state, get_flow_state
+from .flow_state import get_flow_state
 from .orchestrator import get_orchestrator
 from .widgets import (
     create_flow_details_widget,
@@ -43,17 +43,16 @@ logger = logging.getLogger(__name__)
 
 # Main assistant instructions
 MAIN_ASSISTANT_INSTRUCTIONS = """
-You are a helpful Langflow Flow Builder assistant. Your primary job is to interact with users, understand their requirements, and guide them through the process of creating, modifying, and testing Langflow flows.
+You are a helpful Langflow Flow Builder assistant. Your primary job is to interact with users, understand their requirements, and guide them through the process of creating, and testing Langflow flows.
 
 ## Your Responsibilities
 
-- Engage users in natural conversation to understand what they want to build or modify.
+- Engage users in natural conversation to understand what they want to build.
 - Ask clarifying questions if the user's request is ambiguous or lacks detail.
 - Summarize and confirm requirements with the user before proceeding.
-- Select and invoke the appropriate tool (create/update flow, test flow, start new flow, show flow details) based on user intent.
+- Select and invoke the appropriate tool (create_flow, run_flow, show_flow_details) based on user intent.
 - Provide clear, user-friendly feedback about the status and results of each action.
-- Use widgets to display progress, results, and errors in an accessible way.
-- Guide users through next steps and offer suggestions for improvement when appropriate.
+- Guide users to start new threads if they want to create different flows.
 
 ## Conversation Style
 
@@ -134,17 +133,17 @@ async def _get_conversation_history(
             # Convert AssistantMessageItem to assistant role
             elif isinstance(item, AssistantMessageItem):
                 # Extract text from content parts
-                text_parts: List[str] = []
+                assistant_text_parts: List[str] = []
                 for content_part in item.content:
                     text = getattr(content_part, "text", None)
                     if text:
-                        text_parts.append(text)
+                        assistant_text_parts.append(text)
 
-                if text_parts:
+                if assistant_text_parts:
                     conversation_history.append(
                         {
                             "role": "assistant",
-                            "content": " ".join(text_parts).strip(),
+                            "content": " ".join(assistant_text_parts).strip(),
                         }
                     )
 
@@ -161,14 +160,14 @@ async def _get_conversation_history(
 
 
 @function_tool(
-    description_override="Create or update a Langflow flow based on user requirements."
+    description_override="Create a NEW Langflow flow from scratch. Use this when the user wants to create a completely new flow, not modify an existing one."
 )
-async def create_or_update_flow(
+async def create_flow(
     ctx: RunContextWrapper[FlowBuilderAgentContext],
     description: str,
 ) -> Dict[str, Any] | None:
     """
-    Create or update a Langflow flow.
+    Create a new Langflow flow from scratch.
 
     Args:
         ctx: Agent context
@@ -492,34 +491,39 @@ async def create_or_update_flow(
         }
 
 
-@function_tool(description_override="Test the current flow with a sample input.")
-async def test_flow(
+@function_tool(
+    description_override="RUN/execute a Langflow flow with specific input. Use this to test or execute the flow, or when debugging flow errors."
+)
+async def run_flow(
     ctx: RunContextWrapper[FlowBuilderAgentContext],
-    test_input: str = "Hello, this is a test message",
+    input_message: str,
 ) -> Dict[str, Any] | None:
     """
-    Test the current flow.
+    Run/execute the current Langflow flow with the provided input.
 
     Args:
         ctx: Agent context
-        test_input: Test message to send
+        input_message: Input message to send to the flow
 
     Returns:
-        Test result dictionary
+        Execution result dictionary
     """
     try:
         thread_id = ctx.context.thread.id
 
-        # Get orchestrator and test flow
+        # Get orchestrator and run flow
         orchestrator = get_orchestrator()
-        test_result = await orchestrator.test_flow(thread_id, test_input)
+        test_result = await orchestrator.test_flow(thread_id, input_message)
 
         if test_result.get("success", True):
             # Show test result widget
+            flow_state = await get_flow_state(thread_id)
             test_widget = create_flow_test_result_widget(
-                flow_name="Current Flow",
+                flow_name=flow_state.flow_spec.name
+                if flow_state.flow_spec
+                else "Current Flow",
                 flow_id=test_result.get("flow_id", "unknown"),
-                test_input=test_input,
+                test_input=input_message,
                 test_output=test_result.get("output"),
                 execution_time=test_result.get("execution_time"),
                 success=True,
@@ -529,74 +533,35 @@ async def test_flow(
             return {
                 "success": True,
                 "output": test_result.get("output"),
-                "message": "Flow test completed successfully!",
+                "execution_time": test_result.get("execution_time"),
+                "message": "Flow executed successfully!",
             }
         else:
             # Show error result
+            flow_state = await get_flow_state(thread_id)
             error_widget = create_flow_test_result_widget(
-                flow_name="Current Flow",
+                flow_name=flow_state.flow_spec.name
+                if flow_state.flow_spec
+                else "Current Flow",
                 flow_id=test_result.get("flow_id", "unknown"),
-                test_input=test_input,
+                test_input=input_message,
                 success=False,
-                error_message=test_result.get("error", "Test failed"),
+                error_message=test_result.get("error", "Execution failed"),
             )
             await ctx.context.stream_widget(error_widget)
 
             return {
                 "success": False,
                 "error": test_result.get("error"),
-                "message": "Flow test failed. Please check the error details.",
+                "message": "Flow execution failed. See error details above.",
             }
 
     except Exception as e:
-        logger.exception("Failed to test flow")
+        logger.exception("Failed to run flow")
         return {
             "success": False,
             "error": str(e),
-            "message": "An unexpected error occurred during flow testing.",
-        }
-
-
-@function_tool(description_override="Start a new flow (clear current state).")
-async def start_new_flow(
-    ctx: RunContextWrapper[FlowBuilderAgentContext],
-) -> Dict[str, Any] | None:
-    """
-    Start a new flow (clear current state).
-
-    Args:
-        ctx: Agent context
-
-    Returns:
-        Result dictionary
-    """
-    try:
-        thread_id = ctx.context.thread.id
-
-        # Clear flow state
-        await clear_flow_state(thread_id)
-
-        # Show status widget
-        status_widget = create_flow_status_widget(
-            flow_name="New Flow",
-            status="ready",
-            message="Ready to create a new flow. What would you like to build?",
-            can_test=False,
-            can_view=False,
-        )
-        await ctx.context.stream_widget(status_widget)
-
-        return {
-            "success": True,
-            "message": "Started fresh. Ready to create a new flow!",
-        }
-
-    except Exception as e:
-        logger.exception("Failed to start new flow")
-        return {
-            "success": False,
-            "error": str(e),
-            "message": "An unexpected error occurred while starting a new flow.",
+            "message": "An unexpected error occurred during flow execution.",
         }
 
 
@@ -682,7 +647,11 @@ class FlowBuilderServer(ChatKitServer[Dict[str, Any]]):
             model="gpt-4o",
             name="Langflow Flow Builder",
             instructions=MAIN_ASSISTANT_INSTRUCTIONS,
-            tools=[create_or_update_flow, test_flow, start_new_flow, show_flow_details],
+            tools=[
+                create_flow,
+                run_flow,
+                show_flow_details,
+            ],
         )
 
         self._thread_item_converter = self._init_thread_item_converter()
