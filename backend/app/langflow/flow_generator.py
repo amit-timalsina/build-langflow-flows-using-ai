@@ -11,14 +11,11 @@ from .flow_builder import FlowBuilder, calculate_grid_position
 from .node_builder import build_node_from_registry, build_note_node
 from .node_library.registry import ComponentRegistry
 from .schemas import (
-    AgentNodeSpec,
     ChatInputNodeSpec,
     ChatOutputNodeSpec,
     FlowSpec,
+    GenericNodeSpec,
     NoteNodeSpec,
-    OpenAIModelNodeSpec,
-    PromptNodeSpec,
-    ToolNodeSpec,
 )
 
 
@@ -51,6 +48,7 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
             offset_y=70,
         )
 
+        # Handle special UI nodes
         if isinstance(node_spec, ChatInputNodeSpec):
             node = build_node_from_registry(
                 registry,
@@ -71,179 +69,72 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
             node_types.append("note")
             builder.add_node(node)
 
-        elif isinstance(node_spec, ToolNodeSpec):
-            if node_spec.tool_name == "Calculator":
-                node = build_node_from_registry(
-                    registry, "CalculatorComponent", position=position
-                )
-                node_ids.append(node["id"])
-                node_types.append("CalculatorComponent")
-                builder.add_node(node)
-
-        elif isinstance(node_spec, PromptNodeSpec):
-            # Build field values dict from the PromptNodeSpec
-            field_values = {"template": node_spec.template_text}
-            if node_spec.field_values:
-                field_values.update(node_spec.field_values)
-
-            node = build_node_from_registry(
-                registry,
-                "Prompt Template",
-                position=position,
-                field_values=field_values,
-            )
-            node_ids.append(node["id"])
-            node_types.append("Prompt")
-            builder.add_node(node)
-
-        elif isinstance(node_spec, AgentNodeSpec):
-            field_values = {
-                "system_prompt": node_spec.system_prompt,
-                "model_name": node_spec.model_name or "gpt-4o-mini",
-                "temperature": node_spec.temperature or 0.7,
-                # Don't set api_key - let Langflow use its configured key
-            }
-            node = build_node_from_registry(
-                registry,
-                "Agent",
-                position=position,
-                field_values=field_values,
-            )
-            node_ids.append(node["id"])
-            node_types.append("Agent")
-            builder.add_node(node)
-
-        elif isinstance(node_spec, OpenAIModelNodeSpec):
-            field_values = {
-                "system_message": node_spec.system_message or "",
-                "model_name": node_spec.model_name or "gpt-4o-mini",
-                "temperature": node_spec.temperature or 0.1,
-                # Don't set api_key - let Langflow use its configured key
-            }
-            node = build_node_from_registry(
-                registry,
-                "OpenAIModel",
-                position=position,
-                field_values=field_values,
-            )
-            node_ids.append(node["id"])
-            node_types.append("OpenAIModel")
-            builder.add_node(node)
-
         elif isinstance(node_spec, ChatOutputNodeSpec):
             node = build_node_from_registry(registry, "ChatOutput", position=position)
             node_ids.append(node["id"])
             node_types.append("ChatOutput")
             builder.add_node(node)
 
-    # Create edges based on connection types
+        elif isinstance(node_spec, GenericNodeSpec):
+            # Dynamic handling for ANY component
+            component_name = node_spec.component_name
+
+            # Verify component exists in registry
+            if component_name not in registry.components:
+                raise ValueError(f"Component '{component_name}' not found in registry")
+
+            # Build node with provided field values
+            node = build_node_from_registry(
+                registry,
+                component_name,
+                position=position,
+                field_values=node_spec.field_values,
+            )
+
+            # Apply tool mode configuration if requested
+            if node_spec.tool_mode:
+                # Ensure node structure exists
+                if "node" not in node["data"]:
+                    node["data"]["node"] = {}
+
+                # Set tool_mode in node data
+                node["data"]["node"]["tool_mode"] = True
+
+                # Set selected_output to component_as_tool if not already set
+                if (
+                    "selected_output" not in node["data"]
+                    or node["data"]["selected_output"] is None
+                ):
+                    node["data"]["selected_output"] = "component_as_tool"
+
+            # Apply custom selected_output if specified
+            if node_spec.selected_output:
+                node["data"]["selected_output"] = node_spec.selected_output
+            else:
+                # Clear any default selected_output for non-tool components
+                # This ensures automatic edge routing works correctly
+                if "selected_output" in node["data"]:
+                    node["data"]["selected_output"] = None
+
+            node_ids.append(node["id"])
+            node_types.append(component_name)
+            builder.add_node(node)
+
+        else:
+            raise ValueError(f"Unknown node spec type: {type(node_spec)}")
+
+    # Create edges with automatic connection inference
     for edge_spec in spec.edges:
         source_id = node_ids[edge_spec.source_node_index]
-        source_type = node_types[edge_spec.source_node_index]
         target_id = node_ids[edge_spec.target_node_index]
 
-        if edge_spec.connection_type == "input_to_prompt":
-            # ChatInput → Prompt (for prompt template variables)
-            # Get the first custom field from the target prompt node
-            target_node_spec = spec.nodes[edge_spec.target_node_index]
-            if (
-                isinstance(target_node_spec, PromptNodeSpec)
-                and target_node_spec.custom_fields
-            ):
-                target_field = target_node_spec.custom_fields[0]
-            else:
-                target_field = "user_input"  # Default fallback
-
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="message",
-                source_type="ChatInput",
-                target_id=target_id,
-                target_field=target_field,
-                target_types=["Message", "Text"],
-                target_type="str",
-            )
-
-        elif edge_spec.connection_type == "input_to_agent":
-            # ChatInput → Agent (direct user input)
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="message",
-                source_type="ChatInput",
-                target_id=target_id,
-                target_field="input_value",
-                target_types=["Message"],
-                target_type="str",
-            )
-
-        elif edge_spec.connection_type == "input_to_model":
-            # ChatInput → OpenAIModel (direct user input)
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="message",
-                source_type="ChatInput",
-                target_id=target_id,
-                target_field="input_value",
-                target_types=["Message"],
-                target_type="str",
-            )
-
-        elif edge_spec.connection_type == "prompt_to_agent":
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="prompt",
-                source_type="Prompt",
-                target_id=target_id,
-                target_field="input_value",
-                target_types=["Message"],
-                target_type="str",
-            )
-
-        elif edge_spec.connection_type == "tool_to_agent":
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="component_as_tool",
-                source_type=source_type,
-                target_id=target_id,
-                target_field="tools",
-                target_types=["Tool"],
-                target_type="other",
-            )
-
-        elif edge_spec.connection_type == "agent_to_output":
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="response",
-                source_type="Agent",
-                target_id=target_id,
-                target_field="input_value",
-                target_types=["Data", "DataFrame", "Message"],
-                target_type="other",
-            )
-
-        elif edge_spec.connection_type == "model_to_output":
-            # OpenAIModel → ChatOutput
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="text_output",
-                source_type="OpenAIModel",
-                target_id=target_id,
-                target_field="input_value",
-                target_types=["Data", "DataFrame", "Message"],
-                target_type="other",
-            )
-
-        elif edge_spec.connection_type == "input_to_output":
-            # ChatInput → ChatOutput (simple passthrough)
-            builder.add_edge(
-                source_id=source_id,
-                source_handle="message",
-                source_type="ChatInput",
-                target_id=target_id,
-                target_field="input_value",
-                target_types=["Data", "DataFrame", "Message"],
-                target_type="other",
-            )
+        # Use automatic edge creation that infers connection based on component types
+        builder.add_edge_auto(
+            source_id=source_id,
+            target_id=target_id,
+            connection_hint=edge_spec.connection_type,
+            registry=registry,
+        )
 
     # Build and return the complete flow
     return builder.build(tags=spec.tags or [])

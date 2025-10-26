@@ -17,7 +17,10 @@ logger = logging.getLogger(__name__)
 def generate_node_id(component_type: str) -> str:
     """Generate unique node ID in Langflow format"""
     suffix = "".join(
-        [chr(ord("a") + (int(c, 16) % 26)) if c.isdigit() else c for c in str(uuid.uuid4())[:5]]
+        [
+            chr(ord("a") + (int(c, 16) % 26)) if c.isdigit() else c
+            for c in str(uuid.uuid4())[:5]
+        ]
     )
     return f"{component_type}-{suffix}"
 
@@ -83,7 +86,7 @@ def build_node_from_registry(
                 "beta": raw.get("beta", False),
                 "edited": False,
                 "legacy": raw.get("legacy", False),
-                "lf_version": raw.get("lf_version", "1.4.2"),
+                "lf_version": raw.get("lf_version", "1.6.5"),
                 "metadata": raw.get("metadata", {}),
             },
             "description": component.description,
@@ -107,7 +110,9 @@ def build_node_from_registry(
             if field_name in template and isinstance(template[field_name], dict):
                 template[field_name]["value"] = field_value
             else:
-                logger.warning(f"Field '{field_name}' not found in template for {component_name}")
+                logger.warning(
+                    f"Field '{field_name}' not found in template for {component_name}"
+                )
 
     # Set selected output if component has outputs
     if component.outputs:

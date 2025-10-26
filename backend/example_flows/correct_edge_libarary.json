@@ -1,0 +1,288 @@
+{
+    "correct_edge_library": {
+        "edges": [
+            {
+                "animated": false,
+                "data": {
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "LanguageModelComponent-dffhf",
+                        "inputTypes": [
+                            "Message"
+                        ],
+                        "type": "str"
+                    },
+                    "sourceHandle": {
+                        "dataType": "ChatInput",
+                        "id": "ChatInput-iajdj",
+                        "name": "message",
+                        "output_types": [
+                            "Message"
+                        ]
+                    }
+                },
+                "selected": false,
+                "source": "ChatInput-iajdj",
+                "target": "LanguageModelComponent-dffhf",
+                "className": ""
+            },
+            {
+                "animated": false,
+                "data": {
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "ChatOutput-efaac",
+                        "inputTypes": [
+                            "Data",
+                            "DataFrame",
+                            "Message"
+                        ],
+                        "type": "other"
+                    },
+                    "sourceHandle": {
+                        "dataType": "LanguageModelComponent",
+                        "id": "LanguageModelComponent-dffhf",
+                        "name": "text_output",
+                        "output_types": [
+                            "Message"
+                        ]
+                    }
+                },
+                "selected": false,
+                "source": "LanguageModelComponent-dffhf",
+                "target": "ChatOutput-efaac",
+                "className": ""
+            },
+            {
+                "animated": false,
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "Prompt",
+                        "id": "Prompt-j0RA9",
+                        "name": "prompt",
+                        "output_types": [
+                            "Message"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "Agent-LkSjb",
+                        "inputTypes": [
+                            "Message"
+                        ],
+                        "type": "str"
+                    }
+                },
+                "selected": false,
+                "source": "Prompt-j0RA9",
+                "target": "Agent-LkSjb",
+                "className": ""
+            },
+            {
+                "animated": false,
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "CalculatorComponent",
+                        "id": "CalculatorComponent-iVP5A",
+                        "name": "component_as_tool",
+                        "output_types": [
+                            "Tool"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "tools",
+                        "id": "Agent-LkSjb",
+                        "inputTypes": [
+                            "Tool"
+                        ],
+                        "type": "other"
+                    }
+                },
+                "selected": false,
+                "source": "CalculatorComponent-iVP5A",
+                "target": "Agent-LkSjb",
+                "className": ""
+            },
+            {
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "Agent",
+                        "id": "Agent-LkSjb",
+                        "name": "response",
+                        "output_types": [
+                            "Message"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "ChatOutput-7d8Jh",
+                        "inputTypes": [
+                            "Data",
+                            "DataFrame",
+                            "Message"
+                        ],
+                        "type": "other"
+                    }
+                },
+                "source": "Agent-LkSjb",
+                "target": "ChatOutput-7d8Jh",
+                "className": "",
+                "selected": false,
+                "animated": false
+            },
+            {
+                "animated": false,
+                "className": "",
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "parser",
+                        "id": "parser-bNRrz",
+                        "name": "parsed_text",
+                        "output_types": [
+                            "Message"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "ChatOutput-KylUL",
+                        "inputTypes": [
+                            "Data",
+                            "DataFrame",
+                            "Message"
+                        ],
+                        "type": "str"
+                    }
+                },
+                "selected": false,
+                "source": "parser-bNRrz",
+                "target": "ChatOutput-KylUL"
+            },
+            {
+                "animated": false,
+                "className": "",
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "StructuredOutput",
+                        "id": "StructuredOutput-SrpZD",
+                        "name": "structured_output",
+                        "output_types": [
+                            "Data"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "input_data",
+                        "id": "parser-bNRrz",
+                        "inputTypes": [
+                            "DataFrame",
+                            "Data"
+                        ],
+                        "type": "other"
+                    }
+                },
+                "selected": false,
+                "source": "StructuredOutput-SrpZD",
+                "target": "parser-bNRrz"
+            },
+            {
+                "animated": false,
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "LanguageModelComponent",
+                        "id": "LanguageModelComponent-fPy1Z",
+                        "name": "model_output",
+                        "output_types": [
+                            "LanguageModel"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "llm",
+                        "id": "StructuredOutput-SrpZD",
+                        "inputTypes": [
+                            "LanguageModel"
+                        ],
+                        "type": "other"
+                    }
+                },
+                "selected": false,
+                "source": "LanguageModelComponent-fPy1Z",
+                "target": "StructuredOutput-SrpZD",
+                "className": ""
+            },
+            {
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "TavilySearchComponent",
+                        "id": "TavilySearchComponent-eLXtL",
+                        "name": "component_as_tool",
+                        "output_types": [
+                            "Tool"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "tools",
+                        "id": "Agent-dnpMw",
+                        "inputTypes": [
+                            "Tool"
+                        ],
+                        "type": "other"
+                    }
+                },
+                "source": "TavilySearchComponent-eLXtL",
+                "target": "Agent-dnpMw",
+                "className": "",
+                "selected": false,
+                "animated": false
+            },
+            {
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "ChatInput",
+                        "id": "ChatInput-skQT1",
+                        "name": "message",
+                        "output_types": [
+                            "Message"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "Agent-dnpMw",
+                        "inputTypes": [
+                            "Message"
+                        ],
+                        "type": "str"
+                    }
+                },
+                "source": "ChatInput-skQT1",
+                "target": "Agent-dnpMw",
+                "className": "",
+                "selected": false,
+                "animated": false
+            },
+            {
+                "data": {
+                    "sourceHandle": {
+                        "dataType": "Agent",
+                        "id": "Agent-dnpMw",
+                        "name": "response",
+                        "output_types": [
+                            "Message"
+                        ]
+                    },
+                    "targetHandle": {
+                        "fieldName": "input_value",
+                        "id": "StructuredOutput-SrpZD",
+                        "inputTypes": [
+                            "Message"
+                        ],
+                        "type": "str"
+                    }
+                },
+                "source": "Agent-dnpMw",
+                "target": "StructuredOutput-SrpZD",
+                "className": "",
+                "selected": false,
+                "animated": false
+            }
+        ]
+    }
+}

@@ -42,30 +42,45 @@ def create_flow_context(
     context_parts.append(f"**Plan Detail**: {plan.plan_detail}")
     context_parts.append(f"**Components to Use**: {', '.join(plan.component_names)}")
 
-    # Add component schemas
+    # Add detailed component schemas (inputs/outputs for selected components)
     context_parts.append("\n## Component Schemas")
     for component_name in plan.component_names:
         if component_name in component_schemas:
             schema = component_schemas[component_name]
-            context_parts.append(f"### {component_name}")
+            context_parts.append(f"\n### {component_name}")
             context_parts.append(
                 f"**Description**: {schema.get('description', 'No description')}"
             )
-            context_parts.append(f"**Inputs**: {schema.get('inputs', [])}")
-            context_parts.append(f"**Outputs**: {schema.get('outputs', [])}")
-            context_parts.append("")
 
-    # Add connection rules
-    context_parts.append("## Connection Rules")
+            # Format inputs
+            inputs = schema.get("inputs", [])
+            if inputs:
+                context_parts.append("**Inputs**:")
+                for inp in inputs:
+                    required_str = "REQUIRED" if inp.get("required") else "optional"
+                    context_parts.append(
+                        f"  - `{inp['name']}` ({inp['type']}) - {required_str}"
+                    )
+
+            # Format outputs
+            outputs = schema.get("outputs", [])
+            if outputs:
+                context_parts.append("\n**Outputs**:")
+                for out in outputs:
+                    context_parts.append(f"  - `{out['name']}` ({out['type']})")
+
+    # Add connection rules (now automatic)
+    context_parts.append("\n## Connection Rules")
     context_parts.append("""
-1. **input_to_model**: ChatInput → OpenAIModel (user message to model)
-2. **input_to_agent**: ChatInput → Agent (user message to agent)
-3. **input_to_prompt**: ChatInput → Prompt (user message to prompt template)
-4. **prompt_to_agent**: Prompt → Agent (formatted prompt to agent)
-5. **tool_to_agent**: Tool → Agent (makes tool available to agent)
-6. **agent_to_output**: Agent → ChatOutput (agent response to output)
-7. **model_to_output**: OpenAIModel → ChatOutput (model response to output)
-8. **input_to_output**: ChatInput → ChatOutput (simple passthrough)
+Connections between nodes are AUTOMATIC - you only need to specify source and target node indices.
+The system will automatically find compatible connections based on component types and their inputs/outputs.
+
+Simply create edges with:
+- source_node_index: Index of source node
+- target_node_index: Index of target node
+- connection_type: (optional) Leave empty for automatic inference
+
+The system will match compatible outputs from source to inputs of target.
 """)
 
     # Add flow structure requirements
@@ -87,31 +102,36 @@ def create_flow_context(
         context_parts.append(f"**Current Nodes**: {len(current_state.flow_spec.nodes)}")
         context_parts.append(f"**Current Edges**: {len(current_state.flow_spec.edges)}")
 
-    # Add generation instructions
-    context_parts.append("\n## Generation Instructions")
-    context_parts.append("""
-Create a complete FlowSpec that implements the plan:
+    # Add generation instructions (optimized for token efficiency)
+    context_parts.append("\n## Instructions")
 
-1. **Nodes**: Create all necessary nodes in the correct order
-   - ChatInput (first)
-   - Note (documentation)
-   - Processing nodes (OpenAIModel, Agent, Prompt, Tools)
-   - ChatOutput (last)
+    instructions = (
+        """
+Generate FlowSpec implementing the plan. ONLY use: """
+        + str(plan.component_names)
+        + """
 
-2. **Edges**: Connect nodes using appropriate connection types
-   - Ensure data flows from input to output
-   - Connect tools to agents that need them
-   - Use proper connection types
+**Node Types:**
+- ChatInputNodeSpec: First node, node_type="chat_input"
+- ChatOutputNodeSpec: Last node, node_type="chat_output"  
+- NoteNodeSpec: Documentation, node_type="note", content="text"
+- GenericNodeSpec: All other components
+  - component_name: Exact name from plan
+  - field_values: {field: value} dict
+  - tool_mode: true ONLY for tools used BY Agent (e.g., TavilySearchComponent, Calculator)
+  - selected_output: ONLY set for tools (use "component_as_tool"). Leave null/empty for all other components (Agent, LanguageModelComponent, StructuredOutput, Parser, etc.)
 
-3. **Configuration**: Set appropriate parameters
-   - System prompts for agents
-   - Template text for prompts
-   - Model settings
+**Critical Patterns:**
+1. Agent+Tool: Tool node with tool_mode=true → Agent.tools edge
+2. LLM→StructuredOutput: LanguageModelComponent → StructuredOutput.llm (NOT input_value)
+3. Parser: Use "ParserComponent" (not ParseData)
 
-4. **Validation**: Ensure the flow will work
-   - All nodes connected
-   - Path from input to output
-   - Required fields filled
-""")
+**Edge Format:**
+{source_node_index: N, target_node_index: M, connection_type: null}
+
+Automatic edge routing will handle: ChatInput→Agent.input_value, Tool→Agent.tools, Agent→StructuredOutput.input_value, LLM→StructuredOutput.llm, StructuredOutput→Parser.input_data, Parser→ChatOutput.input_value
+"""
+    )
+    context_parts.append(instructions)
 
     return "\n".join(context_parts)

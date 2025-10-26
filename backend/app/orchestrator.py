@@ -1,8 +1,10 @@
 """Main orchestrator for the Langflow flow generation pipeline."""
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from agents import Runner
+
 
 from .agents import create_flow_context, create_planning_context, create_retry_context
 from .agents.flow_agent import create_flow_agent
@@ -17,7 +19,8 @@ from .flow_state import (
     update_plan,
 )
 from .langflow import build_flow_from_spec
-from .langflow.node_library import ComponentRegistry, generate_essential_catalog
+from .langflow.node_library import ComponentRegistry
+from .langflow.node_library.catalog import generate_full_catalog_for_planner
 from .langflow.schemas import FlowSpec, Plan, ValidationResult
 from .langflow_api import (
     create_flow_with_retry,
@@ -25,6 +28,8 @@ from .langflow_api import (
     update_flow_with_retry,
 )
 from .validator import validate_flow_spec
+
+logger = logging.getLogger(__name__)
 
 
 class FlowGenerationResult:
@@ -52,11 +57,40 @@ class FlowGenerationResult:
 class FlowOrchestrator:
     """Orchestrates the complete flow generation pipeline."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the orchestrator."""
         self.component_registry: Optional[ComponentRegistry] = None
         self.component_catalog: str = ""
         self.component_schemas: Dict[str, Any] = {}
+
+    async def _save_flow_to_disk(
+        self, flow_spec: FlowSpec, flow_json: Dict[str, Any]
+    ) -> None:
+        """Save generated flow to disk for debugging and comparison."""
+        import json
+        from datetime import datetime
+        from pathlib import Path
+
+        # Create output directory
+        output_dir = Path("generated_flows")
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        # Generate filename with timestamp
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        # Sanitize flow name for filename
+        safe_name = "".join(
+            c if c.isalnum() or c in (" ", "_") else "_" for c in flow_spec.name
+        )
+        safe_name = safe_name.replace(" ", "_").lower()
+        filename = f"{safe_name}_{timestamp}.json"
+
+        output_path = output_dir / filename
+
+        # Save flow JSON
+        with open(output_path, "w") as f:
+            json.dump(flow_json, f, indent=2)
+
+        logger.info(f"Saved generated flow to: {output_path}")
 
     async def initialize(self) -> None:
         """Initialize the orchestrator with component registry."""
@@ -68,10 +102,12 @@ class FlowOrchestrator:
                 force_refresh=False,
             )
 
-            # Generate essential catalog
-            self.component_catalog = generate_essential_catalog(self.component_registry)
+            # Generate FULL catalog for Planner (name + description only)
+            self.component_catalog = generate_full_catalog_for_planner(
+                self.component_registry
+            )
 
-            # Build component schemas for context
+            # Build ALL component schemas (for Flow Generator to use after planning)
             self.component_schemas = {
                 name: {
                     "description": comp.description,
@@ -120,6 +156,15 @@ class FlowOrchestrator:
             # Get current state
             current_state = await get_flow_state(thread_id)
 
+            # Add user description to conversation history if not already present
+            if user_description and (
+                not conversation_history
+                or conversation_history[-1].get("content") != user_description
+            ):
+                conversation_history = conversation_history + [
+                    {"role": "user", "content": user_description}
+                ]
+
             # Step 1: Planning Context Creator
             planning_context = create_planning_context(
                 conversation_history, current_state, self.component_catalog
@@ -142,8 +187,18 @@ class FlowOrchestrator:
             await update_plan(thread_id, plan)
 
             # Step 3: Flow Context Creator
+            # Get detailed schemas for ONLY the components in the plan
+            selected_schemas = {
+                name: self.component_schemas[name]
+                for name in plan.component_names
+                if name in self.component_schemas
+            }
+
             flow_context = create_flow_context(
-                conversation_history, current_state, plan, self.component_schemas
+                conversation_history,
+                current_state,
+                plan,
+                selected_schemas,  # Only ~10-30 components, not all 291
             )
 
             # Step 4: Flow Generator Agent
@@ -215,7 +270,15 @@ class FlowOrchestrator:
             await update_flow_spec(thread_id, flow_spec)
 
             # Step 7: Convert FlowSpec to Langflow JSON
+            if not self.component_registry:
+                return FlowGenerationResult(
+                    success=False,
+                    error_message="Component registry not initialized",
+                )
             flow_json = build_flow_from_spec(flow_spec, self.component_registry)
+
+            # Save generated flow to disk
+            await self._save_flow_to_disk(flow_spec, flow_json)
 
             # Step 8: Create or update flow in Langflow
             current_state = await get_flow_state(thread_id)
@@ -228,7 +291,13 @@ class FlowOrchestrator:
             else:
                 # Create new flow
                 api_result = await create_flow_with_retry(flow_json)
-                flow_id = api_result.get("id")
+                flow_id_value = api_result.get("id")
+                if not isinstance(flow_id_value, str):
+                    return FlowGenerationResult(
+                        success=False,
+                        error_message="Invalid flow ID returned from Langflow API",
+                    )
+                flow_id = flow_id_value
                 await update_flow_id(thread_id, flow_id)
 
             # Step 9: Test execution

@@ -6,7 +6,7 @@ designing Langflow workflows.
 """
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from app.langflow.node_library.registry import ComponentRegistry
 from app.langflow.node_library.schemas import ComponentMetadata
@@ -93,7 +93,9 @@ def generate_component_catalog(
     return "\n".join(catalog_lines)
 
 
-def generate_category_summary(category: str, components: list[ComponentMetadata]) -> str:
+def generate_category_summary(
+    category: str, components: list[ComponentMetadata]
+) -> str:
     """
     Generate brief summary for one category.
 
@@ -276,3 +278,122 @@ def generate_agent_catalog(registry: ComponentRegistry) -> str:
         max_components_per_category=8,
         include_inputs_outputs=True,
     )
+
+
+def generate_full_catalog_for_planner(registry: ComponentRegistry) -> str:
+    """
+    Generate complete catalog with name + description only for Planner.
+
+    This creates a compact catalog of ALL components (291+) with just names
+    and one-line descriptions. Optimized for token efficiency (~7000-8000 tokens).
+
+    Format:
+    ### CATEGORY_NAME (N components)
+    - **ComponentName**: One-line description
+    - **ComponentName2**: One-line description
+    ...
+
+    Args:
+        registry: Initialized ComponentRegistry
+
+    Returns:
+        Compact markdown catalog with all components
+    """
+    if not registry.is_initialized:
+        logger.error("Registry not initialized")
+        return "## Error: Component registry not initialized"
+
+    catalog_lines = ["## Available Langflow Components (Full Catalog)\n"]
+
+    # Get all categories
+    categories_to_show = sorted(registry.get_all_categories())
+
+    # Generate summary
+    total_components = sum(len(registry.by_category[cat]) for cat in categories_to_show)
+    catalog_lines.append(
+        f"**Total:** {total_components} components across {len(categories_to_show)} categories\n"
+    )
+
+    logger.info(f"Generating full catalog for {total_components} components")
+
+    # Generate per-category sections (compact format)
+    for category in categories_to_show:
+        components = registry.get_by_category(category)
+
+        if not components:
+            continue
+
+        # Category header
+        catalog_lines.append(f"\n### {category.upper()} ({len(components)} components)")
+
+        # List each component compactly - USE REGISTRY NAME, NOT DISPLAY NAME!
+        for comp_name, component in sorted(
+            [
+                (name, comp)
+                for name, comp in registry.components.items()
+                if comp in components
+            ],
+            key=lambda x: x[0],
+        ):
+            catalog_lines.append(
+                f"- **{comp_name}** ({component.display_name}): {component.description}"
+            )
+
+    return "\n".join(catalog_lines)
+
+
+def generate_detailed_schemas_for_components(
+    registry: ComponentRegistry, component_names: list[str]
+) -> dict[str, dict[str, Any]]:
+    """
+    Generate detailed input/output schemas for specific components.
+
+    Used by Flow Generator Agent after Planner selects components.
+    Returns detailed schemas only for the requested components.
+
+    Args:
+        registry: Initialized ComponentRegistry
+        component_names: List of component names to get schemas for
+
+    Returns:
+        Dict mapping component_name -> {description, inputs, outputs}
+    """
+    if not registry.is_initialized:
+        logger.error("Registry not initialized")
+        return {}
+
+    schemas = {}
+
+    for component_name in component_names:
+        component = registry.get_component(component_name)
+
+        if not component:
+            logger.warning(f"Component '{component_name}' not found in registry")
+            continue
+
+        # Build detailed schema
+        schemas[component_name] = {
+            "description": component.description,
+            "inputs": [
+                {
+                    "name": inp.name,
+                    "display_name": inp.display_name,
+                    "type": inp.type,
+                    "required": inp.required,
+                    "options": inp.options if inp.options else None,
+                }
+                for inp in component.inputs
+            ],
+            "outputs": [
+                {
+                    "name": out.name,
+                    "display_name": out.display_name,
+                    "type": out.type,
+                    "selected": out.selected,
+                }
+                for out in component.outputs
+            ],
+        }
+
+    logger.info(f"Generated detailed schemas for {len(schemas)} components")
+    return schemas

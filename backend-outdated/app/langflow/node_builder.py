@@ -83,7 +83,7 @@ def build_node_from_registry(
                 "beta": raw.get("beta", False),
                 "edited": False,
                 "legacy": raw.get("legacy", False),
-                "lf_version": raw.get("lf_version", "1.4.2"),
+                "lf_version": raw.get("lf_version", "1.6.5"),
                 "metadata": raw.get("metadata", {}),
             },
             "description": component.description,

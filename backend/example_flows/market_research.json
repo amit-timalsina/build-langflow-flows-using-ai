@@ -833,8 +833,8 @@
                     "width": 320
                 },
                 "position": {
-                    "x": 1716.7237308033855,
-                    "y": 852.4871875579063
+                    "x": 1696.7106737407896,
+                    "y": 836.47674190783
                 },
                 "positionAbsolute": {
                     "x": 1770.7096106546323,
@@ -1223,7 +1223,7 @@
                             }
                         },
                         "tool_mode": true,
-                        "last_updated": "2025-10-24T08:33:27.215Z"
+                        "last_updated": "2025-10-25T04:33:32.521Z"
                     },
                     "selected_output": "component_as_tool",
                     "showNode": true,
@@ -1412,8 +1412,8 @@
                     "width": 320
                 },
                 "position": {
-                    "x": 2132.7576351687417,
-                    "y": 744.0431534971781
+                    "x": 2127.42081995205,
+                    "y": 773.3956371889848
                 },
                 "selected": false,
                 "type": "genericNode"
@@ -1693,7 +1693,7 @@
                             }
                         },
                         "tool_mode": false,
-                        "last_updated": "2025-10-24T08:33:27.217Z",
+                        "last_updated": "2025-10-25T04:33:32.521Z",
                         "lf_version": "1.6.5"
                     },
                     "selected_output": "model_output",
@@ -2342,7 +2342,7 @@
                             }
                         },
                         "tool_mode": false,
-                        "last_updated": "2025-10-24T08:33:27.222Z",
+                        "last_updated": "2025-10-25T04:33:32.522Z",
                         "lf_version": "1.6.5"
                     },
                     "showNode": true,
@@ -2536,13 +2536,13 @@
             }
         ],
         "viewport": {
-            "x": -15.287775388859814,
-            "y": 31.44598008599246,
+            "x": 132.71222461114002,
+            "y": 62.44598008599246,
             "zoom": 0.3471423071575042
         }
     },
     "is_component": false,
-    "updated_at": "2025-10-24T08:37:36+00:00",
+    "updated_at": "2025-10-25T04:34:46+00:00",
     "webhook": false,
     "endpoint_name": null,
     "tags": [

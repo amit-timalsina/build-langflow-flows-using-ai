@@ -111,6 +111,28 @@ class ChatOutputNodeSpec(BaseModel):
     node_type: Literal["chat_output"] = "chat_output"
 
 
+class GenericNodeSpec(BaseModel):
+    """Generic specification for any Langflow component."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    component_name: str = Field(
+        description="Exact component name from registry (e.g., 'OpenAIModel', 'Pinecone', 'WebSearchTool', 'TavilySearchComponent')"
+    )
+    field_values: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Field values to set on the component. Keys are field names, values are the field values.",
+    )
+    tool_mode: bool = Field(
+        default=False,
+        description="If True, configure this component as a tool (for use with Agent components). Sets tool_mode=true and selected_output='component_as_tool'.",
+    )
+    selected_output: Optional[str] = Field(
+        default=None,
+        description="Which output to use from this component (e.g., 'component_as_tool', 'dataframe', 'text_output'). If not specified, uses component's default output.",
+    )
+
+
 class EdgeSpec(BaseModel):
     """Specification for connecting two nodes."""
 
@@ -122,17 +144,9 @@ class EdgeSpec(BaseModel):
     target_node_index: int = Field(
         description="Index of the target node in the nodes list (0-based)"
     )
-    connection_type: Literal[
-        "input_to_prompt",
-        "input_to_agent",
-        "input_to_model",
-        "prompt_to_agent",
-        "tool_to_agent",
-        "agent_to_output",
-        "model_to_output",
-        "input_to_output",
-    ] = Field(
-        description="Type of connection: input_to_model (chat input to OpenAI model), input_to_agent (chat input to agent), model_to_output (model response to output), etc."
+    connection_type: Optional[str] = Field(
+        default=None,
+        description="Optional hint for connection type. If not provided, will be automatically inferred from source/target component types and their compatible inputs/outputs.",
     )
 
 
@@ -148,15 +162,9 @@ class FlowSpec(BaseModel):
         description="Tags for categorizing the flow (e.g., 'agents', 'assistants', 'calculator')",
     )
     nodes: list[
-        ChatInputNodeSpec
-        | NoteNodeSpec
-        | PromptNodeSpec
-        | OpenAIModelNodeSpec
-        | AgentNodeSpec
-        | ToolNodeSpec
-        | ChatOutputNodeSpec
+        ChatInputNodeSpec | NoteNodeSpec | GenericNodeSpec | ChatOutputNodeSpec
     ] = Field(
-        description="Ordered list of nodes to create. Simple chat: [ChatInput, OpenAIModel, ChatOutput]. With tools: add Tool nodes. For complex flows: use Agent nodes."
+        description="Ordered list of nodes to create. Use ChatInputNodeSpec for input, ChatOutputNodeSpec for output, NoteNodeSpec for documentation, and GenericNodeSpec for all other components."
     )
     edges: list[EdgeSpec] = Field(
         description="List of connections between nodes, referencing nodes by their index in the nodes list"
