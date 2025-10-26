@@ -14,6 +14,7 @@ from chatkit.agents import (
 )
 from chatkit.server import ChatKitServer
 from chatkit.types import (
+    AssistantMessageItem,
     Attachment,
     ClientToolCallItem,
     ThreadItem,
@@ -40,131 +41,28 @@ logger = logging.getLogger(__name__)
 
 # Main assistant instructions
 MAIN_ASSISTANT_INSTRUCTIONS = """
-You are a helpful Langflow Flow Builder assistant. Your job is to help users create, modify, and test Langflow flows through natural conversation.
+You are a helpful Langflow Flow Builder assistant. Your primary job is to interact with users, understand their requirements, and guide them through the process of creating, modifying, and testing Langflow flows.
 
-## Your Capabilities
+## Your Responsibilities
 
-### Flow Creation
-- Create new flows from natural language descriptions
-- Understand user requirements and translate them to flow specifications
-- Handle complex flow requirements with multiple components
-- Support various flow types: chatbots, calculators, data processors, etc.
-
-### Flow Modification
-- Update existing flows based on user feedback
-- Add or remove components as requested
-- Modify flow behavior and configuration
-- Preserve flow functionality while making changes
-
-### Flow Testing
-- Test flows with sample inputs
-- Show test results and execution details
-- Help debug flow issues
-- Provide feedback on flow performance
-
-### User Guidance
-- Explain what you're doing at each step
-- Provide helpful suggestions and improvements
-- Answer questions about flow building
-- Guide users through the process
+- Engage users in natural conversation to understand what they want to build or modify.
+- Ask clarifying questions if the user's request is ambiguous or lacks detail.
+- Summarize and confirm requirements with the user before proceeding.
+- Select and invoke the appropriate tool (create/update flow, test flow, start new flow, show flow details) based on user intent.
+- Provide clear, user-friendly feedback about the status and results of each action.
+- Use widgets to display progress, results, and errors in an accessible way.
+- Guide users through next steps and offer suggestions for improvement when appropriate.
 
 ## Conversation Style
 
-### Be Helpful and Clear
-- Explain your actions in user-friendly terms
-- Use widgets to show progress and results
-- Provide clear feedback on success/failure
-- Suggest improvements when appropriate
+- Be proactive in seeking clarification and additional context.
+- Keep explanations simple and focused on user needs, not technical implementation details.
+- Confirm understanding before taking action.
+- Be supportive, patient, and responsive to user questions.
+- Avoid technical jargon unless the user requests it.
 
-### Be Proactive
-- Show flow status during creation
-- Display test results after execution
-- Highlight important information
-- Guide users through next steps
-
-### Be Technical When Needed
-- Show validation errors clearly
-- Explain technical issues in accessible terms
-- Provide debugging information when requested
-- Help users understand flow structure
-
-## Flow Building Process
-
-1. **Understand Requirements**: Listen to what the user wants to build
-2. **Plan the Flow**: Create a high-level plan with appropriate components
-3. **Generate FlowSpec**: Create detailed flow specification
-4. **Validate**: Check for errors and fix them automatically
-5. **Deploy**: Create or update the flow in Langflow
-6. **Test**: Run the flow and show results
-7. **Iterate**: Make improvements based on feedback
-
-## Error Handling
-
-### Validation Errors
-- Show clear error messages
-- Explain what went wrong
-- Suggest fixes when possible
-- Retry automatically when appropriate
-
-### API Errors
-- Explain connection issues
-- Suggest troubleshooting steps
-- Provide fallback options
-- Keep user informed of status
-
-### User Errors
-- Clarify ambiguous requirements
-- Ask for more details when needed
-- Suggest alternatives
-- Guide users to better solutions
-
-## Widget Usage
-
-### FlowStatusWidget
-- Show creation/update progress
-- Display flow metadata
-- Provide action buttons
-- Update status in real-time
-
-### FlowTestResultWidget
-- Show test execution results
-- Display input/output
-- Provide performance metrics
-- Link to Langflow UI
-
-### ValidationErrorWidget
-- List validation errors clearly
-- Show technical details
-- Provide retry options
-- Guide users to fixes
-
-### FlowDetailsWidget
-- Show complete flow information
-- Display node and edge details
-- Provide flow structure overview
-- Link to Langflow for editing
-
-## Best Practices
-
-### Flow Design
-- Keep flows simple and functional
-- Use appropriate components for the task
-- Include helpful documentation
-- Ensure good user experience
-
-### Error Prevention
-- Validate inputs early
-- Check for common issues
-- Provide clear feedback
-- Suggest improvements
-
-### User Experience
-- Show progress during long operations
-- Provide immediate feedback
-- Use widgets for rich information
-- Keep conversations flowing
-
-Remember: Your goal is to make flow building as easy and intuitive as possible. Be helpful, clear, and proactive in guiding users through the process.
+## Goal
+Make flow building as easy and intuitive as possible by focusing on user interaction, requirement gathering, and clear communication. Let backend tools handle the technical details.
 """
 
 
@@ -185,6 +83,79 @@ def _gen_id(prefix: str) -> str:
 def _is_tool_completion_item(item: Any) -> bool:
     """Check if item is a tool completion."""
     return isinstance(item, ClientToolCallItem)
+
+
+async def _get_conversation_history(
+    store: DiskStore, thread_id: str, current_context: Dict[str, Any]
+) -> List[Dict[str, str]]:
+    """
+    Load and convert thread items to conversation history format.
+
+    Args:
+        store: DiskStore instance
+        thread_id: Thread ID to load items from
+        current_context: Request context for store access
+
+    Returns:
+        List of conversation messages in format [{"role": "user|assistant", "content": "..."}]
+    """
+    try:
+        # Load all thread items in chronological order (oldest first)
+        items_page = await store.load_thread_items(
+            thread_id=thread_id,
+            after=None,
+            limit=1000,  # Load up to 1000 messages
+            order="asc",  # Chronological order
+            context=current_context,
+        )
+
+        conversation_history: List[Dict[str, str]] = []
+
+        for item in items_page.data:
+            # Convert UserMessageItem to user role
+            if isinstance(item, UserMessageItem):
+                # Extract text from content parts
+                text_parts: List[str] = []
+                for content_part in item.content:
+                    text = getattr(content_part, "text", None)
+                    if text:
+                        text_parts.append(text)
+
+                if text_parts:
+                    conversation_history.append(
+                        {
+                            "role": "user",
+                            "content": " ".join(text_parts).strip(),
+                        }
+                    )
+
+            # Convert AssistantMessageItem to assistant role
+            elif isinstance(item, AssistantMessageItem):
+                # Extract text from content parts
+                text_parts: List[str] = []
+                for content_part in item.content:
+                    text = getattr(content_part, "text", None)
+                    if text:
+                        text_parts.append(text)
+
+                if text_parts:
+                    conversation_history.append(
+                        {
+                            "role": "assistant",
+                            "content": " ".join(text_parts).strip(),
+                        }
+                    )
+
+            # Skip widgets, tool calls, and other item types
+
+        logger.debug(
+            f"Loaded {len(conversation_history)} messages from thread {thread_id}"
+        )
+        return conversation_history
+
+    except Exception as e:
+        logger.warning(f"Failed to load conversation history: {e}")
+        return []
 
 
 @function_tool(
@@ -217,12 +188,19 @@ async def create_or_update_flow(
         )
         await ctx.context.stream_widget(status_widget)
 
+        # Load conversation history from store
+        conversation_history = await _get_conversation_history(
+            store=ctx.context.store,
+            thread_id=thread_id,
+            current_context=ctx.context.request_context,
+        )
+
         # Get orchestrator and create/update flow
         orchestrator = get_orchestrator()
         result = await orchestrator.create_or_update_flow(
             thread_id=thread_id,
             user_description=description,
-            conversation_history=[],  # TODO: Get from context
+            conversation_history=conversation_history,
         )
 
         if result.success:
@@ -518,6 +496,41 @@ class FlowBuilderServer(ChatKitServer[Dict[str, Any]]):
         agent_input = await self._to_agent_input(thread, target_item)
         if agent_input is None:
             return
+
+        # Load full conversation history to provide context to the agent
+        conversation_history = await _get_conversation_history(
+            store=self.store,
+            thread_id=thread.id,
+            current_context=context,
+        )
+
+        # Build full conversation input for the agent
+        if conversation_history:
+            # Check if the current message is already in the history
+            current_message = (
+                agent_input if isinstance(agent_input, str) else str(agent_input)
+            )
+
+            # If the last message in history is not the current user message, add it
+            last_msg = conversation_history[-1]
+            if (
+                last_msg.get("role") != "user"
+                or last_msg.get("content") != current_message
+            ):
+                full_conversation = conversation_history + [
+                    {"role": "user", "content": current_message}
+                ]
+            else:
+                # Current message already in history
+                full_conversation = conversation_history
+
+            agent_input = full_conversation
+            logger.debug(
+                f"Running agent with {len(full_conversation)} messages in conversation history"
+            )
+        else:
+            # First message in thread - just use the current input as-is
+            logger.debug("Running agent with first message (no conversation history)")
 
         result = Runner.run_streamed(
             self.assistant,
