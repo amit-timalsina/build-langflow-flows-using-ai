@@ -31,6 +31,8 @@ from .widgets import (
     create_flow_details_widget,
     create_flow_status_widget,
     create_flow_test_result_widget,
+    create_progress_widget,
+    create_stage_header_widget,
     create_validation_error_widget,
 )
 
@@ -207,22 +209,234 @@ async def create_or_update_flow(
     try:
         thread_id = ctx.context.thread.id
 
-        # Show status widget
-        status_widget = create_flow_status_widget(
-            flow_name="New Flow",
-            status="creating",
-            message="Starting flow creation...",
-            can_test=False,
-            can_view=False,
-        )
-        await ctx.context.stream_widget(status_widget)
+        # Define progress callback for streaming updates
+        async def progress_callback(stage: str, data: Dict[str, Any]) -> None:
+            """Handle progress updates from orchestrator."""
 
-        # Get orchestrator and create/update flow
+            # Stage-specific handling
+            if stage == "planning_start":
+                header = create_stage_header_widget(
+                    1, "Planning", "Analyzing requirements and selecting components"
+                )
+                await ctx.context.stream_widget(header)
+
+            elif stage == "planning_agent":
+                progress = create_progress_widget(
+                    "Planner Agent Running",
+                    "Determining optimal component selection...",
+                    emoji="🤖",
+                )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "planning_complete":
+                # Show plan output
+                plan_data = data.get("plan", {})
+                component_count = data.get("component_count", 0)
+                progress = create_progress_widget(
+                    "Planning Complete",
+                    f"Selected {component_count} components for your flow",
+                    emoji="✅",
+                )
+                await ctx.context.stream_widget(progress)
+
+                # Show plan summary (avoid showing full JSON to prevent crashes)
+                if plan_data:
+                    try:
+                        component_names = plan_data.get("component_names", [])
+                        component_list = (
+                            ", ".join(component_names[:5]) if component_names else "N/A"
+                        )
+                        if len(component_names) > 5:
+                            component_list += (
+                                f", ... (+{len(component_names) - 5} more)"
+                            )
+
+                        summary = create_progress_widget(
+                            "Plan Summary",
+                            f"Components: {component_list}",
+                            details={
+                                "name": plan_data.get("name", "")[:50],
+                                "description": plan_data.get("description", "")[:100],
+                            },
+                            emoji="📋",
+                        )
+                        await ctx.context.stream_widget(summary)
+                    except Exception as e:
+                        logger.warning(f"Failed to show plan summary: {e}")
+
+            elif stage == "flow_context":
+                header = create_stage_header_widget(
+                    2, "Flow Generation Context", "Preparing detailed component schemas"
+                )
+                await ctx.context.stream_widget(header)
+
+            elif stage == "flow_generation":
+                header = create_stage_header_widget(
+                    3,
+                    "Flow Specification Generation",
+                    "Creating detailed flow with nodes and edges",
+                )
+                await ctx.context.stream_widget(header)
+                progress = create_progress_widget(
+                    "Flow Generator Agent Running",
+                    "Generating complete flow specification...",
+                    emoji="🤖",
+                )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "flow_spec_generated":
+                node_count = data.get("node_count", 0)
+                edge_count = data.get("edge_count", 0)
+                progress = create_progress_widget(
+                    "Flow Specification Generated",
+                    f"Created {node_count} nodes and {edge_count} edges",
+                    emoji="✅",
+                )
+                await ctx.context.stream_widget(progress)
+
+                # Show flow spec summary (avoid full JSON)
+                flow_spec_data = data.get("flow_spec", {})
+                if flow_spec_data:
+                    try:
+                        nodes = flow_spec_data.get("nodes", [])
+                        node_types = [
+                            n.get("data", {}).get("type", "Unknown") for n in nodes[:10]
+                        ]
+                        node_list = ", ".join(node_types) if node_types else "N/A"
+                        if len(nodes) > 10:
+                            node_list += f" ... (+{len(nodes) - 10} more)"
+
+                        summary = create_progress_widget(
+                            "FlowSpec Summary",
+                            f"Nodes: {node_list}",
+                            details={
+                                "name": flow_spec_data.get("name", "")[:50],
+                                "description": flow_spec_data.get("description", "")[
+                                    :100
+                                ],
+                            },
+                            emoji="📊",
+                        )
+                        await ctx.context.stream_widget(summary)
+                    except Exception as e:
+                        logger.warning(f"Failed to show flowspec summary: {e}")
+
+            elif stage == "validation_start":
+                header = create_stage_header_widget(
+                    4, "Validation", "Checking flow specification for errors"
+                )
+                await ctx.context.stream_widget(header)
+
+            elif stage == "validation_complete":
+                is_valid = data.get("is_valid", False)
+                error_count = data.get("error_count", 0)
+
+                if is_valid:
+                    progress = create_progress_widget(
+                        "Validation Passed",
+                        "No errors found in flow specification",
+                        emoji="✅",
+                    )
+                else:
+                    progress = create_progress_widget(
+                        "Validation Issues Found",
+                        f"Found {error_count} error(s) - attempting to fix automatically",
+                        emoji="⚠️",
+                    )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "retry_attempt":
+                attempt = data.get("attempt", 0)
+                max_attempts = data.get("max_attempts", 3)
+                progress = create_progress_widget(
+                    f"Retry Attempt {attempt}/{max_attempts}",
+                    "Retry agent is fixing validation errors...",
+                    emoji="🔧",
+                )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "retry_validation":
+                is_valid = data.get("is_valid", False)
+                if is_valid:
+                    progress = create_progress_widget(
+                        "Errors Fixed", "Validation now passes!", emoji="✅"
+                    )
+                else:
+                    progress = create_progress_widget(
+                        "Still Has Errors", "Continuing retry process...", emoji="⚠️"
+                    )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "building":
+                header = create_stage_header_widget(
+                    5,
+                    "Building Langflow JSON",
+                    "Converting specification to Langflow format",
+                )
+                await ctx.context.stream_widget(header)
+
+            elif stage == "deploying":
+                flow_id = data.get("flow_id")
+                message = data.get("message", "Deploying to Langflow...")
+                progress = create_progress_widget(
+                    "Deployment",
+                    message,
+                    {"flow_id": flow_id} if flow_id else None,
+                    emoji="🚀",
+                )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "deployed":
+                flow_id = data.get("flow_id")
+                progress = create_progress_widget(
+                    "Flow Deployed",
+                    f"Successfully deployed with ID: {flow_id}",
+                    emoji="✅",
+                )
+                await ctx.context.stream_widget(progress)
+
+                # Add clickable link to open in Langflow
+                if flow_id:
+                    langflow_url = f"http://localhost:7860/flow/{flow_id}"
+                    link_widget = create_progress_widget(
+                        "Open in Langflow",
+                        f"Click to view and edit: {langflow_url}",
+                        emoji="🔗",
+                    )
+                    await ctx.context.stream_widget(link_widget)
+
+            elif stage == "testing":
+                header = create_stage_header_widget(
+                    6, "Testing", "Running flow with test input"
+                )
+                await ctx.context.stream_widget(header)
+
+            elif stage == "test_complete":
+                success = data.get("success", True)
+                if success:
+                    progress = create_progress_widget(
+                        "Test Passed", "Flow executed successfully!", emoji="✅"
+                    )
+                else:
+                    progress = create_progress_widget(
+                        "Test Failed", "Flow execution encountered an error", emoji="❌"
+                    )
+                await ctx.context.stream_widget(progress)
+
+            elif stage == "test_error":
+                error = data.get("error", "Unknown error")
+                progress = create_progress_widget(
+                    "Test Error", f"Error during testing: {error}", emoji="⚠️"
+                )
+                await ctx.context.stream_widget(progress)
+
+        # Get orchestrator and create/update flow with progress callback
         orchestrator = get_orchestrator()
         result = await orchestrator.create_or_update_flow(
             thread_id=thread_id,
             user_description=description,
             conversation_history=[],  # TODO: Get from context
+            progress_callback=progress_callback,
         )
 
         if result.success:
@@ -240,7 +454,7 @@ async def create_or_update_flow(
             await ctx.context.stream_widget(success_widget)
 
             # Show test result if available
-            if result.test_result:
+            if result.test_result and result.flow_id:
                 test_widget = create_flow_test_result_widget(
                     flow_name=result.flow_spec.name if result.flow_spec else "Flow",
                     flow_id=result.flow_id,

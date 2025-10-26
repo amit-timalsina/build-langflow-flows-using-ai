@@ -1,5 +1,6 @@
 """Helper functions for creating ChatKit widgets for flow building interface."""
 
+import json
 from typing import Any, Dict, List, Optional
 
 from chatkit.widgets import Card, Text
@@ -17,6 +18,16 @@ def create_flow_status_widget(
     can_view: bool = False,
 ) -> Card:
     """Create a flow status widget using ChatKit's Card widget."""
+    # Ensure all values are valid
+    flow_name = str(flow_name) if flow_name else "Flow"
+    status = str(status) if status else "unknown"
+    message = str(message) if message else ""
+    node_count = int(node_count) if isinstance(node_count, (int, float)) else 0
+    edge_count = int(edge_count) if isinstance(edge_count, (int, float)) else 0
+    validation_attempts = (
+        int(validation_attempts) if isinstance(validation_attempts, (int, float)) else 0
+    )
+
     # Status emoji mapping
     status_emoji = {
         "creating": "🔨",
@@ -25,7 +36,7 @@ def create_flow_status_widget(
         "success": "✅",
         "failed": "❌",
     }
-    emoji = status_emoji.get(status, "📋")
+    emoji = status_emoji.get(status.lower(), "📋")
 
     # Build the content
     children = [
@@ -40,7 +51,7 @@ def create_flow_status_widget(
 
     if flow_id:
         children.append(
-            Text(value=f"Flow ID: `{flow_id}`", size="xs", color="secondary")
+            Text(value=f"Flow ID: `{str(flow_id)}`", size="xs", color="secondary")
         )
 
     if validation_attempts > 0:
@@ -203,5 +214,123 @@ def create_flow_details_widget(
 
     if langflow_url:
         children.append(Text(value=f"[View in Langflow]({langflow_url})", size="sm"))
+
+    return Card(children=children)
+
+
+def create_progress_widget(
+    stage: str,
+    message: str,
+    details: Optional[Dict[str, Any]] = None,
+    emoji: str = "⚙️",
+) -> Card:
+    """Create a progress update widget showing current stage of flow creation."""
+    # Ensure all values are strings and not None
+    stage = str(stage) if stage else "Processing"
+    message = str(message) if message else ""
+    emoji = str(emoji) if emoji else "⚙️"
+
+    children = [
+        Text(value=f"{emoji} **{stage}**", size="lg", weight="bold"),
+        Text(value=message, size="md"),
+    ]
+
+    if details:
+        for key, value in details.items():
+            if key != "message" and value is not None:
+                children.append(
+                    Text(value=f"{key}: {str(value)}", size="sm", color="secondary")
+                )
+
+    return Card(children=children)
+
+
+def create_json_output_widget(
+    title: str,
+    data: Dict[str, Any],
+    description: Optional[str] = None,
+) -> Card:
+    """Create a widget displaying JSON data in a formatted way."""
+    # Ensure title is a string
+    title = str(title) if title else "Data"
+
+    children = [
+        Text(value=f"📄 **{title}**", size="lg", weight="bold"),
+    ]
+
+    if description:
+        children.append(Text(value=str(description), size="md"))
+
+    # Format JSON for display - handle potential serialization errors
+    try:
+        json_str = json.dumps(data, indent=2, default=str)
+    except Exception as e:
+        json_str = f"Error formatting data: {str(e)}"
+
+    # Add JSON as formatted text in code block using markdown
+    children.append(Text(value=f"```json\n{json_str}\n```", size="sm"))
+
+    return Card(children=children)
+
+
+def create_reasoning_trace_widget(
+    agent_name: str,
+    reasoning: str,
+    input_summary: Optional[str] = None,
+    output_summary: Optional[str] = None,
+) -> Card:
+    """Create a widget showing agent reasoning trace."""
+    # Ensure all values are strings
+    agent_name = str(agent_name) if agent_name else "Agent"
+    reasoning = str(reasoning) if reasoning else "Processing..."
+
+    children = [
+        Text(value=f"🧠 **{agent_name} - Reasoning**", size="lg", weight="bold"),
+    ]
+
+    if input_summary:
+        children.append(Text(value=f"**Input:** {str(input_summary)}", size="sm"))
+
+    children.append(Text(value="**Thought Process:**", size="md", weight="bold"))
+    children.append(Text(value=reasoning, size="sm"))
+
+    if output_summary:
+        children.append(
+            Text(value=f"**Result:** {str(output_summary)}", size="sm", weight="bold")
+        )
+
+    return Card(children=children)
+
+
+def create_stage_header_widget(
+    stage_number: int,
+    stage_name: str,
+    description: str,
+) -> Card:
+    """Create a widget for stage headers in the pipeline."""
+    # Ensure all values are valid
+    stage_number = int(stage_number) if isinstance(stage_number, (int, float)) else 0
+    stage_name = str(stage_name) if stage_name else "Processing"
+    description = str(description) if description else ""
+
+    emoji_map = {
+        1: "🎯",
+        2: "📋",
+        3: "🔧",
+        4: "✅",
+        5: "🚀",
+        6: "🧪",
+    }
+
+    emoji = emoji_map.get(stage_number, "⚙️")
+
+    children = [
+        Text(
+            value=f"{emoji} **Stage {stage_number}: {stage_name}**",
+            size="xl",
+            weight="bold",
+        ),
+        Text(value=description, size="md", color="secondary"),
+    ]
 
     return Card(children=children)

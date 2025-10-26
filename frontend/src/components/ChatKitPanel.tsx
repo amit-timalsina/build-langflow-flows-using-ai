@@ -8,12 +8,14 @@ interface ChatKitPanelProps {
   theme: ColorScheme;
   onResponseEnd?: () => void;
   onThemeRequest?: (theme: ColorScheme) => void;
+  onThreadChange?: (threadId: string | null) => void;
 }
 
 export function ChatKitPanel({
   theme,
   onResponseEnd,
   onThemeRequest,
+  onThreadChange,
 }: ChatKitPanelProps) {
   const [composerPlaceholder, setComposerPlaceholder] = useState(
     "Describe the Langflow flow you want to create..."
@@ -82,8 +84,9 @@ export function ChatKitPanel({
       setBusy(false);
       onResponseEnd?.();
     },
-    onThreadChange: () => {
+    onThreadChange: ({ threadId }) => {
       setBusy(false);
+      onThreadChange?.(threadId ?? null);
     },
     onError: ({ error }) => {
       console.error("ChatKit error", error);

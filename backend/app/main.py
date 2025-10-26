@@ -74,18 +74,29 @@ async def chatkit_endpoint(
 
 @app.get("/flow-state/{thread_id}")
 async def get_flow_state_endpoint(thread_id: str) -> dict[str, Any]:
-    """Get current flow state for a thread (for debugging)."""
+    """Get current flow state for a thread."""
+    import logging
+
+    logger = logging.getLogger(__name__)
+
     try:
+        logger.info(f"Getting flow state for thread: {thread_id}")
         state = await get_flow_state(thread_id)
-        return {
+
+        result = {
             "thread_id": thread_id,
             "flow_id": state.flow_id,
             "flow_name": state.flow_spec.name if state.flow_spec else None,
+            "status": "active" if state.flow_id else "none",
+            "node_count": len(state.flow_spec.nodes) if state.flow_spec else 0,
+            "edge_count": len(state.flow_spec.edges) if state.flow_spec else 0,
             "validation_attempts": state.validation_attempts,
-            "has_plan": state.plan is not None,
-            "has_flow_spec": state.flow_spec is not None,
         }
+
+        logger.info(f"Flow state result: {result}")
+        return result
     except Exception as e:
+        logger.error(f"Error getting flow state: {e}", exc_info=True)
         raise HTTPException(status_code=404, detail=f"Flow state not found: {str(e)}")
 
 

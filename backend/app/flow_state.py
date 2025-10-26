@@ -1,6 +1,82 @@
 """Flow state management for tracking active flows in conversations."""
 
+import json
+import logging
+from pathlib import Path
+from typing import Dict
+
 from .langflow.schemas import FlowSessionState, FlowSpec, Plan
+
+logger = logging.getLogger(__name__)
+
+# Directory for persisting flow states
+FLOW_STATE_DIR = Path("data/flow_states")
+FLOW_STATE_DIR.mkdir(parents=True, exist_ok=True)
+
+# In-memory cache (loaded from disk on startup)
+_flow_states: Dict[str, FlowSessionState] = {}
+
+
+def _get_state_file(thread_id: str) -> Path:
+    """Get the file path for a thread's flow state."""
+    safe_id = thread_id.replace("/", "_").replace("\\", "_")
+    return FLOW_STATE_DIR / f"{safe_id}.json"
+
+
+def _load_state_from_disk(thread_id: str) -> FlowSessionState | None:
+    """Load flow state from disk."""
+    file_path = _get_state_file(thread_id)
+    if not file_path.exists():
+        return None
+
+    try:
+        with open(file_path, "r") as f:
+            data = json.load(f)
+
+        # Reconstruct FlowSessionState
+        state = FlowSessionState()
+        state.flow_id = data.get("flow_id")
+        state.validation_attempts = data.get("validation_attempts", 0)
+        state.last_error = data.get("last_error")
+
+        # Reconstruct Plan if exists
+        if data.get("plan"):
+            state.plan = Plan(**data["plan"])
+
+        # Reconstruct FlowSpec if exists
+        if data.get("flow_spec"):
+            state.flow_spec = FlowSpec(**data["flow_spec"])
+
+        logger.debug(f"Loaded flow state for thread {thread_id} from disk")
+        return state
+    except Exception as e:
+        logger.error(f"Failed to load flow state for {thread_id}: {e}")
+        return None
+
+
+def _save_state_to_disk(thread_id: str, state: FlowSessionState) -> None:
+    """Save flow state to disk."""
+    file_path = _get_state_file(thread_id)
+
+    try:
+        data = {
+            "thread_id": thread_id,
+            "flow_id": state.flow_id,
+            "validation_attempts": state.validation_attempts,
+            "last_error": state.last_error,
+            "plan": state.plan.model_dump() if state.plan else None,
+            "flow_spec": state.flow_spec.model_dump() if state.flow_spec else None,
+        }
+
+        # Write atomically
+        temp_path = file_path.with_suffix(".tmp")
+        with open(temp_path, "w") as f:
+            json.dump(data, f, indent=2, default=str)
+        temp_path.rename(file_path)
+
+        logger.debug(f"Saved flow state for thread {thread_id} to disk")
+    except Exception as e:
+        logger.error(f"Failed to save flow state for {thread_id}: {e}")
 
 
 async def get_flow_state(thread_id: str) -> FlowSessionState:
@@ -12,13 +88,21 @@ async def get_flow_state(thread_id: str) -> FlowSessionState:
 
     Returns:
         FlowSessionState for the thread
-
-    Raises:
-        ValueError: If thread state is not found
     """
-    # TODO: Implement actual state retrieval from memory store
-    # For now, return a default state
-    return FlowSessionState()
+    # Check cache first
+    if thread_id in _flow_states:
+        return _flow_states[thread_id]
+
+    # Try to load from disk
+    state = _load_state_from_disk(thread_id)
+    if state:
+        _flow_states[thread_id] = state
+        return state
+
+    # Create new state
+    state = FlowSessionState()
+    _flow_states[thread_id] = state
+    return state
 
 
 async def update_flow_state(thread_id: str, state: FlowSessionState) -> None:
@@ -29,8 +113,9 @@ async def update_flow_state(thread_id: str, state: FlowSessionState) -> None:
         thread_id: The thread ID to update state for
         state: The new flow state
     """
-    # TODO: Implement actual state storage in memory store
-    pass
+    _flow_states[thread_id] = state
+    _save_state_to_disk(thread_id, state)
+    logger.info(f"Updated flow state for thread {thread_id}: flow_id={state.flow_id}")
 
 
 async def clear_flow_state(thread_id: str) -> None:
@@ -40,8 +125,10 @@ async def clear_flow_state(thread_id: str) -> None:
     Args:
         thread_id: The thread ID to clear state for
     """
-    # TODO: Implement actual state clearing
-    pass
+    state = FlowSessionState()
+    _flow_states[thread_id] = state
+    _save_state_to_disk(thread_id, state)
+    logger.info(f"Cleared flow state for thread {thread_id}")
 
 
 async def update_flow_spec(thread_id: str, flow_spec: FlowSpec) -> None:
