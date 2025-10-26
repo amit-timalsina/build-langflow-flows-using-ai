@@ -88,9 +88,19 @@ The application implements a multi-stage pipeline based on the architecture diag
 
 ```bash
 cd backend
+
+# Create .env file with your API keys
+cat > .env << EOF
+OPENAI_API_KEY=sk-proj-...
+VITE_CHATKIT_API_DOMAIN_KEY=domain_pk_local_dev
+LANGFLOW_API_KEY=sk-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_HOST=https://cloud.langfuse.com
+EOF
+
+# Install dependencies and run
 uv sync
-export OPENAI_API_KEY="sk-proj-..."
-export VITE_CHATKIT_API_DOMAIN_KEY="domain_pk_local_dev"
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
@@ -181,10 +191,14 @@ npm test
 
 ### Environment Variables
 
-- `OPENAI_API_KEY`: OpenAI API key for agents
-- `VITE_CHATKIT_API_DOMAIN_KEY`: ChatKit domain key
-- `LANGFLOW_API_KEY`: Langflow API key (optional)
-- `LANGFLOW_BASE_URL`: Langflow instance URL (default: http://localhost:7860)
+Create a `.env` file in the `backend/` directory with the following variables:
+
+- `OPENAI_API_KEY`: OpenAI API key for agents (required)
+- `VITE_CHATKIT_API_DOMAIN_KEY`: ChatKit domain key (required)
+- `LANGFLOW_API_KEY`: Langflow API key for authentication (required if Langflow requires auth)
+- `LANGFLOW_BASE_URL`: Langflow instance URL (optional, default: http://localhost:7860)
+
+The application automatically loads these from the `.env` file at startup.
 
 ### Langflow Configuration
 
