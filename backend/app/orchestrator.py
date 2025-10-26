@@ -1,7 +1,7 @@
 """Main orchestrator for the Langflow flow generation pipeline."""
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from agents import Runner
 
@@ -137,6 +137,7 @@ class FlowOrchestrator:
         thread_id: str,
         user_description: str,
         conversation_history: List[Dict[str, Any]],
+        progress_callback: Optional[Callable[[str, Any], Awaitable[None]]] = None,
     ) -> FlowGenerationResult:
         """
         Create or update a flow based on user description.
@@ -145,6 +146,7 @@ class FlowOrchestrator:
             thread_id: Thread ID for state tracking
             user_description: User's flow requirements
             conversation_history: Conversation context
+            progress_callback: Optional callback for progress updates (stage_name, data)
 
         Returns:
             FlowGenerationResult with success status and details
@@ -166,11 +168,21 @@ class FlowOrchestrator:
                 ]
 
             # Step 1: Planning Context Creator
+            if progress_callback:
+                await progress_callback(
+                    "planning_start", {"message": "Creating planning context..."}
+                )
+
             planning_context = create_planning_context(
                 conversation_history, current_state, self.component_catalog
             )
 
             # Step 2: Planner Agent
+            if progress_callback:
+                await progress_callback(
+                    "planning_agent", {"message": "Running planner agent..."}
+                )
+
             planner = create_planner_agent()
             plan_result = await Runner.run(
                 starting_agent=planner, input=planning_context, max_turns=1
@@ -186,7 +198,21 @@ class FlowOrchestrator:
             # Update state with plan
             await update_plan(thread_id, plan)
 
+            if progress_callback:
+                await progress_callback(
+                    "planning_complete",
+                    {
+                        "plan": plan.model_dump(),
+                        "component_count": len(plan.component_names),
+                    },
+                )
+
             # Step 3: Flow Context Creator
+            if progress_callback:
+                await progress_callback(
+                    "flow_context", {"message": "Preparing flow generation context..."}
+                )
+
             # Get detailed schemas for ONLY the components in the plan
             selected_schemas = {
                 name: self.component_schemas[name]
@@ -202,6 +228,12 @@ class FlowOrchestrator:
             )
 
             # Step 4: Flow Generator Agent
+            if progress_callback:
+                await progress_callback(
+                    "flow_generation",
+                    {"message": "Generating detailed flow specification..."},
+                )
+
             flow_agent = create_flow_agent()
             flow_result = await Runner.run(
                 starting_agent=flow_agent, input=flow_context, max_turns=1
@@ -214,8 +246,33 @@ class FlowOrchestrator:
                     error_message="Flow generator agent failed to generate valid FlowSpec",
                 )
 
+            if progress_callback:
+                await progress_callback(
+                    "flow_spec_generated",
+                    {
+                        "flow_spec": flow_spec.model_dump(),
+                        "node_count": len(flow_spec.nodes),
+                        "edge_count": len(flow_spec.edges),
+                    },
+                )
+
             # Step 5: Validation
+            if progress_callback:
+                await progress_callback(
+                    "validation_start", {"message": "Validating flow specification..."}
+                )
+
             validation_result = validate_flow_spec(flow_spec)
+
+            if progress_callback:
+                await progress_callback(
+                    "validation_complete",
+                    {
+                        "is_valid": validation_result.is_valid,
+                        "error_count": len(validation_result.errors),
+                        "warning_count": len(validation_result.warnings),
+                    },
+                )
 
             # Step 6: Retry loop if validation fails
             max_retries = 3
@@ -224,6 +281,16 @@ class FlowOrchestrator:
             while not validation_result.is_valid and retry_count < max_retries:
                 await increment_validation_attempts(thread_id)
                 retry_count += 1
+
+                if progress_callback:
+                    await progress_callback(
+                        "retry_attempt",
+                        {
+                            "attempt": retry_count,
+                            "max_attempts": max_retries,
+                            "message": f"Fixing validation errors (attempt {retry_count}/{max_retries})...",
+                        },
+                    )
 
                 # Retry Context Creator
                 retry_context = create_retry_context(
@@ -252,6 +319,16 @@ class FlowOrchestrator:
                 flow_spec = corrected_flow_spec
                 validation_result = validate_flow_spec(flow_spec)
 
+                if progress_callback:
+                    await progress_callback(
+                        "retry_validation",
+                        {
+                            "attempt": retry_count,
+                            "is_valid": validation_result.is_valid,
+                            "error_count": len(validation_result.errors),
+                        },
+                    )
+
             # Check if validation succeeded
             if not validation_result.is_valid:
                 await set_last_error(
@@ -270,6 +347,11 @@ class FlowOrchestrator:
             await update_flow_spec(thread_id, flow_spec)
 
             # Step 7: Convert FlowSpec to Langflow JSON
+            if progress_callback:
+                await progress_callback(
+                    "building", {"message": "Building Langflow JSON structure..."}
+                )
+
             if not self.component_registry:
                 return FlowGenerationResult(
                     success=False,
@@ -284,12 +366,24 @@ class FlowOrchestrator:
             current_state = await get_flow_state(thread_id)
             if current_state.flow_id:
                 # Update existing flow
+                if progress_callback:
+                    await progress_callback(
+                        "deploying",
+                        {
+                            "message": "Updating flow in Langflow...",
+                            "flow_id": current_state.flow_id,
+                        },
+                    )
                 api_result = await update_flow_with_retry(
                     current_state.flow_id, flow_json
                 )
                 flow_id = current_state.flow_id
             else:
                 # Create new flow
+                if progress_callback:
+                    await progress_callback(
+                        "deploying", {"message": "Creating flow in Langflow..."}
+                    )
                 api_result = await create_flow_with_retry(flow_json)
                 flow_id_value = api_result.get("id")
                 if not isinstance(flow_id_value, str):
@@ -300,14 +394,34 @@ class FlowOrchestrator:
                 flow_id = flow_id_value
                 await update_flow_id(thread_id, flow_id)
 
+            if progress_callback:
+                await progress_callback(
+                    "deployed",
+                    {"message": "Flow deployed successfully!", "flow_id": flow_id},
+                )
+
             # Step 9: Test execution
+            if progress_callback:
+                await progress_callback("testing", {"message": "Running flow test..."})
+
             test_result = None
             try:
                 client = get_langflow_client()
                 test_result = await client.test_flow(flow_id)
+
+                if progress_callback:
+                    await progress_callback(
+                        "test_complete",
+                        {
+                            "success": test_result.get("success", True),
+                            "output": test_result.get("output"),
+                        },
+                    )
             except Exception as e:
                 # Test failure is not critical
                 test_result = {"error": str(e), "success": False}
+                if progress_callback:
+                    await progress_callback("test_error", {"error": str(e)})
 
             return FlowGenerationResult(
                 success=True,
