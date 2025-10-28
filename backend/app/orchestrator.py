@@ -118,6 +118,7 @@ class FlowOrchestrator:
                             "display_name": inp.display_name,
                             "type": inp.type,
                             "required": inp.required,
+                            "options": inp.options,
                         }
                         for inp in comp.inputs
                     ],

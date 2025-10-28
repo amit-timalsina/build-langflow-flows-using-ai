@@ -126,13 +126,16 @@ Edges: [
             context_parts.append("**Inputs**:")
             for inp in inputs:
                 required_str = "REQUIRED" if inp.get("required") else "optional"
-                option_str = ""
+                context_parts.append(
+                    f"  - `{inp['name']}` ({inp['type']}) - {required_str}"
+                )
+
+                # Format options if present
                 options = inp.get("options", None)
                 if options:
-                    option_str = f" Options: [{', '.join(str(opt) for opt in options)}]"
-                context_parts.append(
-                    f"  - `{inp['name']}` ({inp['type']}) - {required_str}{option_str}"
-                )
+                    # Show all options if 5 or fewer
+                    option_list = [f"    • {str(opt)}" for opt in options]
+                    context_parts.extend(option_list)
 
         # Format outputs
         outputs = schema.get("outputs", [])
