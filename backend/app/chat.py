@@ -6,7 +6,7 @@ import logging
 from typing import Annotated, Any, AsyncIterator, Dict, List
 from uuid import uuid4
 
-from agents import Agent, RunContextWrapper, Runner, function_tool
+from agents import Agent, ModelSettings, RunContextWrapper, Runner, function_tool
 from chatkit.agents import (
     AgentContext,
     ThreadItemConverter,
@@ -401,18 +401,18 @@ async def create_flow(
                 await ctx.context.stream_widget(progress)
 
         # Load conversation history from store
-        conversation_history = await _get_conversation_history(
-            store=ctx.context.store,
-            thread_id=thread_id,
-            current_context=ctx.context.request_context,
-        )
+        # conversation_history = await _get_conversation_history(
+        #     store=ctx.context.store,
+        #     thread_id=thread_id,
+        #     current_context=ctx.context.request_context,
+        # )
 
         # Get orchestrator and create/update flow with progress callback
         orchestrator = get_orchestrator()
         result = await orchestrator.create_or_update_flow(
             thread_id=thread_id,
             user_description=description,
-            conversation_history=conversation_history,
+            conversation_history=[],
             progress_callback=progress_callback,
         )
 
@@ -644,7 +644,7 @@ class FlowBuilderServer(ChatKitServer[Dict[str, Any]]):
 
         # Create the main assistant agent
         self.assistant = Agent[FlowBuilderAgentContext](
-            model="gpt-4o",
+            model="gpt-4.1",
             name="Langflow Flow Builder",
             instructions=MAIN_ASSISTANT_INSTRUCTIONS,
             tools=[
@@ -652,6 +652,9 @@ class FlowBuilderServer(ChatKitServer[Dict[str, Any]]):
                 run_flow,
                 show_flow_details,
             ],
+            model_settings=ModelSettings(
+                temperature=0.1,
+            ),
         )
 
         self._thread_item_converter = self._init_thread_item_converter()

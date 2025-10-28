@@ -58,8 +58,14 @@ def create_flow_context(
                 context_parts.append("**Inputs**:")
                 for inp in inputs:
                     required_str = "REQUIRED" if inp.get("required") else "optional"
+                    option_str = ""
+                    options = inp.get("options", None)
+                    if options:
+                        option_str = (
+                            f" Options: [{', '.join(str(opt) for opt in options)}]"
+                        )
                     context_parts.append(
-                        f"  - `{inp['name']}` ({inp['type']}) - {required_str}"
+                        f"  - `{inp['name']}` ({inp['type']}) - {required_str}{option_str}"
                     )
 
             # Format outputs

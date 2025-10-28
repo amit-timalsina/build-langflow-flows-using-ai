@@ -173,7 +173,7 @@ class FlowOrchestrator:
                     "planning_start", {"message": "Creating planning context..."}
                 )
 
-            planning_context = create_planning_context(
+            system_instructions, input_context = create_planning_context(
                 conversation_history, current_state, self.component_catalog
             )
 
@@ -183,9 +183,9 @@ class FlowOrchestrator:
                     "planning_agent", {"message": "Running planner agent..."}
                 )
 
-            planner = create_planner_agent()
+            planner = create_planner_agent(system_instructions)
             plan_result = await Runner.run(
-                starting_agent=planner, input=planning_context, max_turns=1
+                starting_agent=planner, input=input_context, max_turns=1
             )
             plan = plan_result.final_output
 
