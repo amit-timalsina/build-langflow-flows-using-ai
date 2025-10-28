@@ -30,6 +30,7 @@ def build_node_from_registry(
     component_name: str,
     position: tuple[float, float] = (0, 0),
     field_values: Optional[dict[str, Any]] = None,
+    custom_fields: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """
     Build a Langflow node using component data from registry.
@@ -39,6 +40,7 @@ def build_node_from_registry(
         component_name: Name of component (e.g., "ChatInput", "Prompt", "OpenAI")
         position: (x, y) position tuple
         field_values: Optional dict of field names to values to set
+        custom_fields: Optional list of custom field names (for Prompt Template components)
 
     Returns:
         Complete Langflow node structure ready to use in flow JSON
@@ -102,6 +104,37 @@ def build_node_from_registry(
         "height": 234,
         "measured": {"width": 320, "height": 234},
     }
+
+    # Handle custom fields for Prompt Template components
+    if component_name == "Prompt Template" and custom_fields:
+        template = node["data"]["node"]["template"]
+
+        # Set custom_fields in the node data
+        node["data"]["node"]["custom_fields"] = {"template": custom_fields}
+
+        # Add custom field inputs to the template
+        for field_name in custom_fields:
+            if field_name not in template:  # Don't overwrite existing fields
+                template[field_name] = {
+                    "advanced": False,
+                    "display_name": field_name,
+                    "dynamic": False,
+                    "field_type": "str",
+                    "fileTypes": [],
+                    "file_path": "",
+                    "info": "",
+                    "input_types": ["Message", "Text"],
+                    "list": False,
+                    "load_from_db": False,
+                    "multiline": True,
+                    "name": field_name,
+                    "placeholder": "",
+                    "required": False,
+                    "show": True,
+                    "title_case": False,
+                    "type": "str",
+                    "value": field_values.get(field_name, ""),
+                }
 
     # Apply field values if provided
     if field_values and "template" in node["data"]["node"]:

@@ -228,70 +228,21 @@ class FlowBuilder:
 
         return input_types, field_type
 
-    def _find_compatible_input_field(
-        self, target_comp: Any, source_output_types: list[str]
-    ) -> Optional[tuple[str, list[str], str]]:
-        """
-        Find a compatible input field on target component for the given output types.
-
-        Args:
-            target_comp: ComponentMetadata from registry
-            source_output_types: List of types that source outputs
-
-        Returns:
-            Tuple of (field_name, input_types, field_type) or None if no match
-        """
-        if not target_comp or not target_comp.raw_template:
-            return None
-
-        template = target_comp.raw_template.get("template", {})
-        compatible_fields = []
-
-        # Find all compatible fields
-        for field_name, field_data in template.items():
-            if not isinstance(field_data, dict):
-                continue
-
-            # Skip internal/code fields
-            if field_name in ["code", "_type"]:
-                continue
-
-            input_types = field_data.get("input_types", [])
-            field_type = field_data.get("type", "other")
-
-            # Check if any source output type matches any input type
-            if set(source_output_types) & set(input_types):
-                compatible_fields.append((field_name, input_types, field_type))
-
-        if not compatible_fields:
-            return None
-
-        # Prioritize "input_value" if it exists in compatible fields
-        for field_name, input_types, field_type in compatible_fields:
-            if field_name == "input_value":
-                return field_name, input_types, field_type
-
-        # Otherwise return first compatible field
-        return compatible_fields[0]
-
-    def add_edge_auto(
+    def add_edge_from_spec(
         self,
+        edge_spec: Any,
         source_id: str,
         target_id: str,
-        connection_hint: Optional[str],
         registry: Any,
     ) -> None:
         """
-        Automatically create edge between nodes based on their types.
-
-        Uses ComponentRegistry to extract output and input metadata from raw_template,
-        then finds compatible connections by matching output types with input types.
+        Create an edge from an EdgeSpec using explicit handle and field connections.
 
         Args:
+            edge_spec: EdgeSpec with required source_handle and target_field
             source_id: Source node ID
             target_id: Target node ID
-            connection_hint: Optional hint for connection type (currently unused)
-            registry: ComponentRegistry for looking up component metadata
+            registry: ComponentRegistry for metadata lookup
         """
         # Find the nodes
         source_node = self._find_node(source_id)
@@ -307,7 +258,7 @@ class FlowBuilder:
         source_type = source_node.get("data", {}).get("type", "")
         target_type = target_node.get("data", {}).get("type", "")
 
-        logger.info(f"Auto-connecting {source_type} → {target_type}")
+        logger.info(f"Connecting {source_type} → {target_type}")
 
         # Skip note nodes (they don't have outputs)
         if source_type == "note":
@@ -324,45 +275,23 @@ class FlowBuilder:
             )
             return
 
-        # Step 1: Determine which output to use from source
-        # Check if node has a selected_output preference
-        selected_output = source_node.get("data", {}).get("selected_output")
+        # Use explicit connection
+        source_handle = edge_spec.source_handle
+        target_field = edge_spec.target_field
 
-        if selected_output:
-            # Use the explicitly selected output
-            source_handle = selected_output
-        elif source_comp.outputs:
-            # Use first output as default
-            source_handle = source_comp.outputs[0].name
-        else:
-            # Fallback for components without outputs metadata
-            source_handle = "output"
-            logger.warning(
-                f"No outputs found for {source_type}, using fallback 'output'"
-            )
+        logger.info(f"Creating explicit edge: {source_handle} → {target_field}")
 
-        # Step 2: Get source output types from raw_template
+        # Get source output types
         _, source_output_types = self._get_output_info_from_registry(
             source_comp, source_handle
         )
 
-        # Step 3: Find compatible input field on target
-        compatible_match = self._find_compatible_input_field(
-            target_comp, source_output_types
+        # Get target input types
+        target_input_types, target_field_type = self._get_input_info_from_registry(
+            target_comp, target_field
         )
 
-        if compatible_match:
-            target_field, target_input_types, target_field_type = compatible_match
-        else:
-            # Fallback: try to use "input_value" with generic types
-            logger.warning(
-                f"No compatible input found for {target_type}, using fallback"
-            )
-            target_field = "input_value"
-            target_input_types = ["Message", "Data", "DataFrame"]
-            target_field_type = "other"
-
-        # Step 4: Create the edge
+        # Create the edge
         self.add_edge(
             source_id=source_id,
             source_handle=source_handle,
@@ -375,8 +304,7 @@ class FlowBuilder:
         )
 
         logger.info(
-            f"Created edge: {source_type}.{source_handle} ({source_output_types}) → "
-            f"{target_type}.{target_field} ({target_input_types})"
+            f"Created edge: {source_type}.{source_handle} → {target_type}.{target_field}"
         )
 
     def build(

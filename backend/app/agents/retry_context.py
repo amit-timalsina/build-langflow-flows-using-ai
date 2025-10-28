@@ -69,7 +69,7 @@ def create_retry_context(
     context_parts.append("### Edges")
     for i, edge in enumerate(original_flow_spec.edges):
         context_parts.append(
-            f"**Edge {i}**: {edge.source_node_index} → {edge.target_node_index} ({edge.connection_type})"
+            f"**Edge {i}**: {edge.source_node_index} → {edge.target_node_index}"
         )
 
     # Add component schemas for reference

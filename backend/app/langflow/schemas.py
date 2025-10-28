@@ -144,9 +144,11 @@ class EdgeSpec(BaseModel):
     target_node_index: int = Field(
         description="Index of the target node in the nodes list (0-based)"
     )
-    connection_type: Optional[str] = Field(
-        default=None,
-        description="Optional hint for connection type. If not provided, will be automatically inferred from source/target component types and their compatible inputs/outputs.",
+    source_handle: str = Field(
+        description="Output handle from source node (e.g., 'message', 'component_as_tool', 'prompt')"
+    )
+    target_field: str = Field(
+        description="Input field on target node (e.g., 'input_value', 'question', 'document')"
     )
 
 

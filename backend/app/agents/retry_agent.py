@@ -120,8 +120,7 @@ if isinstance(node, OpenAIModelNodeSpec) and not node.system_message:
 # Add missing connections or fix existing ones
 edges.append(EdgeSpec(
     source_node_index=input_index,
-    target_node_index=output_index,
-    connection_type="input_to_output"  # or appropriate type
+    target_node_index=output_index
 ))
 ```
 
@@ -168,7 +167,7 @@ FlowSpec(
         OpenAIModelNodeSpec(node_type="openai_model")  # ERROR: No ChatInput/ChatOutput
     ],
     edges=[
-        EdgeSpec(source_node_index=0, target_node_index=1, connection_type="input_to_model")  # ERROR: Invalid target index
+        EdgeSpec(source_node_index=0, target_node_index=1)  # ERROR: Invalid target index
     ]
 )
 ```
@@ -188,8 +187,8 @@ FlowSpec(
         ChatOutputNodeSpec(node_type="chat_output")  # FIXED: Added ChatOutput
     ],
     edges=[
-        EdgeSpec(source_node_index=0, target_node_index=2, connection_type="input_to_model"),  # FIXED: Corrected indices
-        EdgeSpec(source_node_index=2, target_node_index=3, connection_type="model_to_output")  # FIXED: Added output connection
+        EdgeSpec(source_node_index=0, target_node_index=2),  # FIXED: Corrected indices
+        EdgeSpec(source_node_index=2, target_node_index=3)  # FIXED: Added output connection
     ]
 )
 ```

@@ -6,7 +6,8 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from agents import Runner
 
 
-from .agents import create_flow_context, create_planning_context, create_retry_context
+from .agents import create_planning_context, create_retry_context
+from .agents.flow_agent_context import get_flow_agent_user_input_context
 from .agents.flow_agent import create_flow_agent
 from .agents.planner_agent import create_planner_agent
 from .agents.retry_agent import create_retry_agent
@@ -220,11 +221,10 @@ class FlowOrchestrator:
                 if name in self.component_schemas
             }
 
-            flow_context = create_flow_context(
+            flow_context = get_flow_agent_user_input_context(
                 conversation_history,
                 current_state,
                 plan,
-                selected_schemas,  # Only ~10-30 components, not all 291
             )
 
             # Step 4: Flow Generator Agent
@@ -234,7 +234,7 @@ class FlowOrchestrator:
                     {"message": "Generating detailed flow specification..."},
                 )
 
-            flow_agent = create_flow_agent()
+            flow_agent = create_flow_agent(selected_schemas)
             flow_result = await Runner.run(
                 starting_agent=flow_agent, input=flow_context, max_turns=1
             )

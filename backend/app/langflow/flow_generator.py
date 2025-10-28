@@ -83,12 +83,29 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
             if component_name not in registry.components:
                 raise ValueError(f"Component '{component_name}' not found in registry")
 
+            # Extract custom_fields for Prompt Template components
+            custom_fields = None
+            field_values = (
+                node_spec.field_values.copy() if node_spec.field_values else {}
+            )
+
+            if component_name == "Prompt Template":
+                # Check if custom_fields are specified in field_values
+                if "custom_fields" in field_values:
+                    custom_fields = field_values.pop("custom_fields")
+                    if isinstance(custom_fields, str):
+                        # Handle comma-separated string
+                        custom_fields = [f.strip() for f in custom_fields.split(",")]
+                    elif not isinstance(custom_fields, list):
+                        custom_fields = [str(custom_fields)]
+
             # Build node with provided field values
             node = build_node_from_registry(
                 registry,
                 component_name,
                 position=position,
-                field_values=node_spec.field_values,
+                field_values=field_values,
+                custom_fields=custom_fields,
             )
 
             # Apply tool mode configuration if requested
@@ -123,16 +140,16 @@ def build_flow_from_spec(spec: FlowSpec, registry: ComponentRegistry) -> dict[st
         else:
             raise ValueError(f"Unknown node spec type: {type(node_spec)}")
 
-    # Create edges with automatic connection inference
+    # Create edges with explicit or automatic connection inference
     for edge_spec in spec.edges:
         source_id = node_ids[edge_spec.source_node_index]
         target_id = node_ids[edge_spec.target_node_index]
 
-        # Use automatic edge creation that infers connection based on component types
-        builder.add_edge_auto(
+        # Use edge creation that supports both explicit and automatic connections
+        builder.add_edge_from_spec(
+            edge_spec=edge_spec,
             source_id=source_id,
             target_id=target_id,
-            connection_hint=edge_spec.connection_type,
             registry=registry,
         )
 

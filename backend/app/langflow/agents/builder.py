@@ -113,7 +113,10 @@ def create_prompt_node(
 
 @function_tool(strict_mode=False)
 def create_agent_node(
-    system_prompt: str, index: int, model_name: str = "gpt-4.1", temperature: float = 0.1
+    system_prompt: str,
+    index: int,
+    model_name: str = "gpt-4.1",
+    temperature: float = 0.1,
 ) -> dict[str, Any]:
     """
     Create an Agent node.
@@ -185,7 +188,12 @@ def build_complete_flow(flow_spec_json: str) -> dict[str, Any]:
     # Create nodes based on their positions in the spec
     for index, node_spec in enumerate(spec.nodes):
         position = calculate_grid_position(
-            index=index, columns=5, spacing_x=450, spacing_y=400, offset_x=700, offset_y=70
+            index=index,
+            columns=5,
+            spacing_x=450,
+            spacing_y=400,
+            offset_x=700,
+            offset_y=70,
         )
 
         if isinstance(node_spec, NoteNodeSpec):
@@ -366,7 +374,9 @@ async def build_flow_with_agent(flow_spec: FlowSpec) -> dict[str, Any]:
 
     # Type safety check
     if not isinstance(build_result, FlowBuildResult):
-        raise TypeError(f"Expected FlowBuildResult from builder agent, got {type(build_result)}")
+        raise TypeError(
+            f"Expected FlowBuildResult from builder agent, got {type(build_result)}"
+        )
 
     # Check if build succeeded
     if not build_result.success or build_result.flow_json is None:
