@@ -106,6 +106,12 @@ Edges connect nodes by specifying source and target node indices. Connection typ
                     option_list = [f"    • {str(opt)}" for opt in options]
                     context_parts.extend(option_list)
 
+                # Include value field for Table inputs
+                if inp.get("type", "").lower() == "table":
+                    default_value = inp.get("default", None)
+                    if default_value is not None:
+                        context_parts.append(f"    **Example**: {default_value}")
+
         # Format outputs
         outputs = schema.get("outputs", [])
         if outputs:

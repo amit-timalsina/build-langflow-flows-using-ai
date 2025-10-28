@@ -87,9 +87,9 @@ plan_detail: "Simple chatbot that routes input through LanguageModelComponent an
 component_names: ["Note", "ChatInput", "LanguageModelComponent", "ChatOutput"]
 
 ### Market Research Assistant:
-User: "Create a market research tool that searches for company information and analyzes it."
-plan_detail: "Market research flow that takes input from user about company, then Agent has access to TavilySearchComponent to find company data, the output of agent goes to Structured Output which uses LanguageModelComponent to structure the information. The StructuredOutput output goes to Parser for structuring StructuredOutput dataframe into required string format."
-component_names: ["Note", "ChatInput", "TavilySearchComponent", "Agent", "StructuredOutput", "LanguageModelComponent", "parser", "ChatOutput"]
+User: "A market research tool for investment purposes. It takes a single company name as input, performs a web search to gather key information (company size, industry, financials, recent news, competitors), and uses an LLM to generate a simple summary report with insights, risks, and opportunities."
+plan_detail: "Investment-focused market research flow that takes a single company name as input, then Agent has access to TavilySearchComponent to perform web search for company data including size, industry, financials, recent news, and competitors. The Agent output goes to StructuredOutput which uses LanguageModelComponent to structure the information into a schema with insights, risks, and opportunities. The StructuredOutput output goes to ParserComponent for formatting the structured data into a readable report."
+component_names: ["Note", "ChatInput", "TavilySearchComponent", "Agent", "StructuredOutput", "LanguageModelComponent", "ParserComponent", "ChatOutput"]
 
 ### SaaS Pricing Calculator:
 User: "Build a calculator that computes SaaS subscription pricing based on costs and margins."
