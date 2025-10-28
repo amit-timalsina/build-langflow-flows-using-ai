@@ -34,15 +34,12 @@ Your task:
 CRITICAL RULES:
 1. ALWAYS include ChatInput (first) and ChatOutput (last)
 2. Use EXACT component names from the catalog above (the bold names, NOT the display names in parentheses)
-   - Example: Use "TavilyAISearch" NOT "Tavily AI Search"
-   - Example: Use "OpenAIModel" NOT "OpenAI Model"
-   - Example: Use "StructuredOutput" NOT "Structured Output"
+   - Example: "TavilyAISearch", "OpenAIModel", "StructuredOutput"
 3. Copy the component name EXACTLY as shown in bold in the catalog
-4. Do NOT use spaces in component names
-5. Do NOT use descriptive names - use registry names only
-6. Select components that best match requirements
-7. Consider the full catalog, not just common components
-8. If there are errors, focus on fixing them in the plan
+4. Do NOT use descriptive names - use registry names only
+5. Select components that best match requirements
+6. Consider the full catalog, not just common components
+7. If there are errors, focus on fixing them in the plan
 
 ## Available Components
 {component_catalog}"""
@@ -91,23 +88,23 @@ component_names: ["Note", "ChatInput", "LanguageModelComponent", "ChatOutput"]
 
 ### Market Research Assistant:
 User: "Create a market research tool that searches for company information and analyzes it."
-plan_detail: "Market research flow that uses TavilySearchComponent to find company data, then LanguageModelComponent to analyze and structure the information."
+plan_detail: "Market research flow that takes input from user about company, then Agent has access to TavilySearchComponent to find company data, the output of agent goes to Structured Output which uses LanguageModelComponent to structure the information. The StructuredOutput output goes to Parser for structuring StructuredOutput dataframe into required string format."
 component_names: ["Note", "ChatInput", "TavilySearchComponent", "Agent", "StructuredOutput", "LanguageModelComponent", "parser", "ChatOutput"]
 
 ### SaaS Pricing Calculator:
 User: "Build a calculator that computes SaaS subscription pricing based on costs and margins."
 plan_detail: "Pricing calculator that uses Prompt for input template, CalculatorComponent for math operations, and outputs results."
-component_names: ["Note", "Prompt", "CalculatorComponent", "Agent", "ChatOutput"]
+component_names: ["Note", "Prompt Template", "CalculatorComponent", "Agent", "ChatOutput"]
 
 ### Twitter Thread Generator:
 User: "Create a flow that generates engaging Twitter threads from structured content."
 plan_detail: "Twitter thread generator that takes structured input like Content Guidelines, Output format, Output language, Profile Details, Profile type via TextInput, all the text input are sent to Prompt, Prompt is sent to LanguageModelComponent, and output by ChatOutput."
-component_names: ["Note", "ChatInput", "TextInput", "Prompt", "LanguageModelComponent", "ChatOutput"]
+component_names: ["Note", "ChatInput", "TextInput", "Prompt Template", "LanguageModelComponent", "ChatOutput"]
 
 ### Document Q&A System:
 User: "Build a flow that answers questions about uploaded documents."
 plan_detail: "Some language models can handle pdf directly like openai gpt-4o. File will feed into Prompt, ChatInput will feed into Prompt, Prompt will feed into LanguageModelComponent, LanguageModelComponent will output to ChatOutput. This flow works for both single and multple pdfs as well."
-component_names: ["Note", "ChatInput", "File", "Prompt", "LanguageModelComponent", "ChatOutput"]
+component_names: ["Note", "ChatInput", "File", "Prompt Template", "LanguageModelComponent", "ChatOutput"]
 
 ## Rules:
 - Use EXACT component names from the catalog.

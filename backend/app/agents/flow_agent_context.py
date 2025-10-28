@@ -79,38 +79,7 @@ Edges connect nodes by specifying source and target node indices. Connection typ
 - **OpenAIModel** → **ChatOutput**: Model response to output
 - **ChatInput** → **ChatOutput**: Simple passthrough (rare)
 
-## Flow Structure Patterns
-
-### Simple Chatbot (Most Common)
-```
-Nodes: [ChatInput, Note, OpenAIModel, ChatOutput]
-Edges: [
-  input_to_model: ChatInput → OpenAIModel,
-  model_to_output: OpenAIModel → ChatOutput
-]
-```
-
-### Chatbot with Tools
-```
-Nodes: [ChatInput, Note, Calculator, Agent, ChatOutput]
-Edges: [
-  input_to_agent: ChatInput → Agent,
-  tool_to_agent: Calculator → Agent,
-  agent_to_output: Agent → ChatOutput
-]
-```
-
-### Template Processing
-```
-Nodes: [ChatInput, Note, Prompt, Agent, ChatOutput]
-Edges: [
-  input_to_prompt: ChatInput → Prompt,
-  prompt_to_agent: Prompt → Agent,
-  agent_to_output: Agent → ChatOutput
-]
-```
-
-## Component Schemas
+## Schemas of Components in plan
 """)
 
     # Add detailed component schemas
@@ -145,25 +114,6 @@ Edges: [
                 context_parts.append(f"  - `{out['name']}` ({out['type']})")
 
     context_parts.append("""
-
-## Configuration Guidelines
-
-### System Messages/Prompts
-- **OpenAIModel**: Use system_message for simple instructions
-- **Agent**: Use system_prompt for detailed step-by-step instructions
-- **Be specific**: Include exact steps, output format, examples
-- **Be helpful**: Guide the AI to be useful and accurate
-
-### Model Settings
-- **model_name**: gpt-4o-mini (default), gpt-4o (for complex tasks)
-- **temperature**: 0.1 (factual), 0.3-0.7 (creative)
-- **Choose based on task complexity**
-
-### Template Variables
-- **Use descriptive names**: user_input, question, data, etc.
-- **Provide defaults**: Help users understand expected input
-- **Keep simple**: Don't over-complicate templates
-
 ## Validation Requirements
 
 ### 1. Structure
