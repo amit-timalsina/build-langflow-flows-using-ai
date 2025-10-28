@@ -31,14 +31,6 @@ Your task:
    - plan_detail: Detailed description of the flow and rationale
    - component_names: List of EXACT component names from catalog
 
-You have access to:
-- All LLM providers (OpenAI, Anthropic, Google, Cohere, etc.)
-- All vector stores (Pinecone, Chroma, Qdrant, Weaviate, etc.)
-- All document loaders (PDF, Web, Notion, Google Drive, etc.)
-- All tools (Web search, Calculator, Wikipedia, etc.)
-- All embeddings (OpenAI, Cohere, HuggingFace, etc.)
-- All agents and toolkits
-
 CRITICAL RULES:
 1. ALWAYS include ChatInput (first) and ChatOutput (last)
 2. Use EXACT component names from the catalog above (the bold names, NOT the display names in parentheses)
